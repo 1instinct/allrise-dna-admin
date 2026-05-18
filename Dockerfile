@@ -16,7 +16,7 @@ WORKDIR /dna
 COPY Gemfile Gemfile.lock ./
 
 # Install the Gems
-RUN gem install bundler:2.2.11
+RUN gem install bundler:2.4.13
 
 RUN bundle config set force_ruby_platform true
 
