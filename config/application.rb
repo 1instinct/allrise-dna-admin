@@ -22,5 +22,20 @@ module DnaAdmin
 
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 5.2
+
+    # Spree editor tries to read DB preferences during initialization; rescue
+    # gracefully so assets:precompile works without a live database connection.
+    config.before_initialize do
+      ActiveSupport.on_load(:active_record) {}
+      if defined?(Spree::Preferences::Store)
+        Spree::Preferences::Store.prepend(Module.new do
+          def should_persist?
+            super
+          rescue => e
+            false
+          end
+        end)
+      end
+    end
   end
 end
