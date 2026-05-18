@@ -1,5 +1,7 @@
-Spree::Core::Engine.load_seed if defined?(Spree::Core)
-Spree::Auth::Engine.load_seed if defined?(Spree::Auth)
+unless Rails.env.production?
+  Spree::Core::Engine.load_seed if defined?(Spree::Core)
+  Spree::Auth::Engine.load_seed if defined?(Spree::Auth)
+end
 
 10.times do |i|
   Spree::Page.create!(
