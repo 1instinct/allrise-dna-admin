@@ -15,10 +15,6 @@ WORKDIR /dna
 # they change.
 COPY Gemfile Gemfile.lock ./
 
-# Note that dotenv is NOT used in production.  Environment
-# comes from the deployment.
-COPY .env.development .env.development
-
 # Install the Gems
 RUN gem install bundler:2.2.11
 
@@ -28,8 +24,8 @@ RUN bundle install
 
 COPY . ./
 
-# Precompile assets
-RUN RAILS_ENV=production bundle exec rake assets:precompile
+# Precompile assets (SECRET_KEY_BASE placeholder only needed at build time)
+RUN RAILS_ENV=production SECRET_KEY_BASE=placeholder bundle exec rake assets:precompile
 
 # Add a script to be executed every time the container starts.
 COPY entrypoint.sh /usr/bin/
