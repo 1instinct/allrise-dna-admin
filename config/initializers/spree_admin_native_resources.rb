@@ -129,6 +129,8 @@ Rails.application.config.to_prepare do
     r.field :sidebar_color, :color
     r.field :border_radius, :string, hint: 'In pixels, e.g. 8px.'
     r.field :font_family, :enum, options: options.call('AdminTheme::FONT_PRESETS')
+    r.field :accent_font_family, :enum, options: options.call('AdminTheme::FONT_PRESETS'),
+                                        label: 'Accent font', hint: 'Badges, labels and small headings. Blank uses the font family.'
     r.field :color_mode, :enum, options: %w[light dark system]
     r.field :enable_animations, :boolean
     r.field :custom_css, :text, label: 'Custom CSS'

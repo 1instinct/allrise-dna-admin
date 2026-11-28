@@ -4,8 +4,9 @@
 
 <%= render 'spree/admin/shared/error_messages', target: @theme %>
 
-<div class="row" id="theme-editor-form-wrapper">
-  <%= form_for @theme, url: admin_theme_path, html: { multipart: true, method: :put, id: 'theme-editor-form' } do |f| %>
+<%# The form is the row, so the preview column sits beside the controls rather than below them. %>
+<div id="theme-editor-form-wrapper">
+  <%= form_for @theme, url: admin_theme_path, html: { multipart: true, method: :put, id: 'theme-editor-form', class: 'row' } do |f| %>
 
     <%# ── Left column: form controls ── %>
     <div class="col-lg-7">
@@ -101,12 +102,24 @@
         </div>
         <div class="panel-body">
 
-          <div class="form-group">
-            <%= f.label :font_family, Spree.t('admin.theme.font_family') %>
-            <%= f.select :font_family,
-                  options_for_select(AdminTheme::FONT_PRESETS.map { |fp| [fp.split(',').first.strip, fp] }, @theme.font_family),
-                  {},
-                  { class: 'form-control select2', id: 'admin_theme_font_family' } %>
+          <div class="row">
+            <div class="form-group col-md-6">
+              <%= f.label :font_family, Spree.t('admin.theme.font_family') %>
+              <%= f.select :font_family,
+                    theme_font_options(@theme.font_family),
+                    {},
+                    { class: 'form-control select2', id: 'admin_theme_font_family', 'aria-describedby': 'admin_theme_font_family_help' } %>
+              <small id="admin_theme_font_family_help" class="form-text text-muted"><%= Spree.t('admin.theme.font_family_help') %></small>
+            </div>
+
+            <div class="form-group col-md-6">
+              <%= f.label :accent_font_family, Spree.t('admin.theme.accent_font_family') %>
+              <%= f.select :accent_font_family,
+                    theme_font_options(@theme.accent_font_family, blank: Spree.t('admin.theme.accent_font_same')),
+                    {},
+                    { class: 'form-control select2', id: 'admin_theme_accent_font_family', 'aria-describedby': 'admin_theme_accent_font_family_help' } %>
+              <small id="admin_theme_accent_font_family_help" class="form-text text-muted"><%= Spree.t('admin.theme.accent_font_family_help') %></small>
+            </div>
           </div>
 
           <div class="form-group">
@@ -177,14 +190,7 @@
       <div class="form-actions" style="display:flex; gap:12px; align-items:center;">
         <%= button Spree.t('admin.theme.save'), 'save.svg' %>
         <%= link_to Spree.t('admin.theme.reset'),
-              admin_theme_path(admin_theme: {
-                primary_color: '#6366f1', secondary_color: '#8b5cf6',
-                surface_color: '#1a1a2e', background_color: '#0f0f1a',
-                text_color: '#e2e8f0', sidebar_color: '#16162a',
-                border_radius: '8px', font_family: 'Inter, system-ui, sans-serif',
-                color_mode: 'system', enable_animations: true,
-                brand_name: 'Admin', custom_css: ''
-              }),
+              admin_theme_path(admin_theme: AdminTheme.defaults.transform_values { |value| value.nil? ? '' : value }),
               method: :put,
               data: { confirm: Spree.t('admin.theme.reset_confirm') },
               class: 'btn btn-default' %>
