@@ -898,3 +898,116 @@ body.admin .table tbody tr {
 body.admin .table-striped tbody tr:nth-of-type(odd) {
   background-color: var(--admin-surface-raised);
 }
+
+/* --------------------------------------------------------------------------
+   Theme fonts
+   --admin-font (body.admin, above) reaches everything by inheritance; form
+   controls don't inherit a font by default, so they get it here. The accent
+   font (Configuration > Theme, the main font when none is chosen) is for
+   specialty text: badges and pills, counts, small headings, labels, hints,
+   timestamps and meta lines. Body text, inputs, tables and page titles keep
+   the main font.
+   -------------------------------------------------------------------------- */
+
+body.admin button,
+body.admin input,
+body.admin select,
+body.admin optgroup,
+body.admin textarea,
+body.admin .select2-container,
+body.admin .select2-dropdown {
+  font-family: var(--admin-font);
+}
+
+body.admin .badge,
+body.admin .state,
+body.admin h3,
+body.admin h4,
+body.admin h5,
+body.admin h6,
+body.admin .h3,
+body.admin .h4,
+body.admin .h5,
+body.admin .h6,
+body.admin legend,
+body.admin .panel-title,
+body.admin .panel-heading,
+body.admin .card-header,
+body.admin .card-title,
+body.admin .admin-box-title,
+body.admin label,
+body.admin small,
+body.admin .small,
+body.admin .form-text,
+body.admin .help-block,
+body.admin .inbox__conversation-time,
+body.admin .inbox__note-label,
+body.admin .inbox__meta,
+body.admin .inbox__section-title,
+body.admin .menu-tree__meta,
+body.admin .visitors__timeline-time,
+body.admin .visitors__facts dt {
+  font-family: var(--admin-accent-font, var(--admin-font));
+}
+
+/* Page titles stay in the main font even where Spree marks them up as h3-h6. */
+body.admin h1,
+body.admin h2:not(.h3):not(.h4):not(.h5):not(.h6),
+body.admin .contextual-title {
+  font-family: var(--admin-font);
+}
+
+/* A panel's title takes the panel heading's size (Bootstrap 4 left the
+   Bootstrap 3 .panel-title h3 at 28px). */
+body.admin .panel-heading .panel-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+/* Pixel accent fonts (Press Start 2P, x-height 0.75 against Inter's 0.55)
+   read much larger than other fonts at the same size: scale them by x-height
+   to about 85%, keep them at their one weight rather than a smeared
+   synthetic bold, and drop the extra tracking the uppercase labels use. */
+[data-accent-font="pixel"] body.admin .badge,
+[data-accent-font="pixel"] body.admin .state,
+[data-accent-font="pixel"] body.admin h3,
+[data-accent-font="pixel"] body.admin h4,
+[data-accent-font="pixel"] body.admin h5,
+[data-accent-font="pixel"] body.admin h6,
+[data-accent-font="pixel"] body.admin .h3,
+[data-accent-font="pixel"] body.admin .h4,
+[data-accent-font="pixel"] body.admin .h5,
+[data-accent-font="pixel"] body.admin .h6,
+[data-accent-font="pixel"] body.admin legend,
+[data-accent-font="pixel"] body.admin .panel-heading,
+[data-accent-font="pixel"] body.admin .card-header,
+[data-accent-font="pixel"] body.admin .card-title,
+[data-accent-font="pixel"] body.admin .admin-box-title,
+[data-accent-font="pixel"] body.admin label,
+[data-accent-font="pixel"] body.admin small,
+[data-accent-font="pixel"] body.admin .small,
+[data-accent-font="pixel"] body.admin .form-text,
+[data-accent-font="pixel"] body.admin .help-block,
+[data-accent-font="pixel"] body.admin .inbox__conversation-time,
+[data-accent-font="pixel"] body.admin .inbox__note-label,
+[data-accent-font="pixel"] body.admin .inbox__meta,
+[data-accent-font="pixel"] body.admin .inbox__section-title,
+[data-accent-font="pixel"] body.admin .menu-tree__meta,
+[data-accent-font="pixel"] body.admin .visitors__timeline-time,
+[data-accent-font="pixel"] body.admin .visitors__facts dt {
+  font-size-adjust: 0.64;
+  font-synthesis: none;
+  letter-spacing: 0;
+}
+
+/* Page titles keep the main font, so they keep its sizing too. */
+[data-accent-font="pixel"] body.admin h1,
+[data-accent-font="pixel"] body.admin h2:not(.h3):not(.h4):not(.h5):not(.h6),
+[data-accent-font="pixel"] body.admin .contextual-title {
+  font-size-adjust: none;
+  font-synthesis: initial;
+}

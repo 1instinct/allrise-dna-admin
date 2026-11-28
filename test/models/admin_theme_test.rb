@@ -48,6 +48,82 @@ class AdminThemeTest < ActiveSupport::TestCase
     assert theme.errors[:font_family].any?
   end
 
+  test "font_family must be a font stack" do
+    ["'Unclosed, sans-serif", "Foo's Font", "Inter,, sans-serif", "Inter</style>", ""].each do |value|
+      theme = build(:admin_theme, font_family: value)
+      assert_not theme.valid?, "#{value.inspect} should be rejected"
+    end
+  end
+
+  test "every preset is valid as the main and the accent font, and earlier values stay valid" do
+    (AdminTheme::FONT_PRESETS + ["Inter, 'Helvetica Neue', sans-serif", "'Press Start 2P', monospace"]).each do |stack|
+      theme = build(:admin_theme, font_family: stack, accent_font_family: stack)
+      assert theme.valid?, "#{stack.inspect}: #{theme.errors.full_messages}"
+    end
+  end
+
+  test "the new presets fall back to a generic family" do
+    {
+      'Michroma' => 'sans-serif', 'Press Start 2P' => 'monospace', 'Space Grotesk' => 'sans-serif',
+      'IBM Plex Mono' => 'monospace', 'Orbitron' => 'sans-serif', 'Barlow' => 'sans-serif'
+    }.each do |name, generic|
+      stack = AdminTheme::FONT_PRESETS.find { |preset| AdminTheme.font_name(preset) == name }
+      assert stack, "#{name} is a preset"
+      assert_equal generic, AdminTheme.font_families(stack).last
+      assert AdminTheme::GOOGLE_FONT_WEIGHTS.key?(name), "#{name} has its weights listed"
+    end
+  end
+
+  test "accent_font_family is optional and validated like font_family" do
+    assert build(:admin_theme, accent_font_family: nil).valid?
+    assert build(:admin_theme, accent_font_family: '').valid?
+    assert build(:admin_theme, accent_font_family: 'Press Start 2P, monospace').valid?
+
+    ["Inter; } body { display:none", "'Unclosed, monospace", 'Inter</style><script>'].each do |value|
+      theme = build(:admin_theme, accent_font_family: value)
+      assert_not theme.valid?, "#{value.inspect} should be rejected"
+      assert theme.errors[:accent_font_family].any?
+    end
+  end
+
+  test "accent_font is the accent font, or the main font when none is chosen" do
+    theme = build(:admin_theme, font_family: 'Michroma, sans-serif', accent_font_family: 'Press Start 2P, monospace')
+    assert_equal 'Press Start 2P, monospace', theme.accent_font
+    theme.accent_font_family = ''
+    assert_equal 'Michroma, sans-serif', theme.accent_font
+    assert_equal AdminTheme::DEFAULTS[:font_family], AdminTheme::Fallback.new(**AdminTheme::DEFAULTS).accent_font
+  end
+
+  test ".css_font_stack quotes names that aren't CSS identifiers and refuses non-stacks" do
+    assert_equal "'Press Start 2P', monospace", AdminTheme.css_font_stack('Press Start 2P, monospace')
+    assert_equal "'Press Start 2P', monospace", AdminTheme.css_font_stack("'Press Start 2P', monospace")
+    assert_equal 'IBM Plex Mono, ui-monospace, monospace', AdminTheme.css_font_stack('IBM Plex Mono, ui-monospace, monospace')
+    assert_equal "'Font 1.5', -apple-system, sans-serif", AdminTheme.css_font_stack('Font 1.5, -apple-system, sans-serif')
+    assert_nil AdminTheme.css_font_stack("Inter; } body {")
+    assert_nil AdminTheme.css_font_stack('   ')
+  end
+
+  test ".defaults follow the table's column defaults, so a fork's migration changes them" do
+    assert_equal AdminTheme::DEFAULTS.keys, AdminTheme.defaults.keys
+    %w[brand_name primary_color font_family accent_font_family].each do |column|
+      assert_equal AdminTheme.column_defaults[column], AdminTheme.defaults[column.to_sym]
+    end
+    AdminTheme.stub(:column_defaults, AdminTheme.column_defaults.merge('font_family' => 'Michroma, sans-serif')) do
+      assert_equal 'Michroma, sans-serif', AdminTheme.defaults[:font_family]
+    end
+    AdminTheme.stub(:table_exists?, false) do
+      assert_equal AdminTheme::DEFAULTS, AdminTheme.defaults
+    end
+  end
+
+  test "saving the theme drops the cached copy" do
+    theme = AdminTheme.current
+    Rails.cache.write(AdminTheme::CACHE_KEY, 'stale theme')
+    theme.update!(accent_font_family: 'Orbitron, sans-serif')
+    assert_nil Rails.cache.read(AdminTheme::CACHE_KEY)
+    assert_equal 'Orbitron, sans-serif', AdminTheme.current.accent_font_family
+  end
+
   test "validates brand_name length" do
     theme = build(:admin_theme, brand_name: "a" * 101)
     assert_not theme.valid?

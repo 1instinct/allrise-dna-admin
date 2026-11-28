@@ -21,6 +21,11 @@
     <%= csrf_meta_tags %>
     <%= favicon_link_tag 'favicon-32x32.png', type: 'image/png', sizes: '32x32' %>
     <%= favicon_link_tag 'apple-touch-icon.png', rel: 'apple-touch-icon', type: 'image/png', sizes: '180x180' %>
+    <%# The theme's fonts (Configuration > Theme): one small stylesheet each; text shows in the
+        system font until they arrive (display=swap). %>
+    <% theme_font_urls(theme).each do |font_url| %>
+      <link href="<%= font_url %>" rel="stylesheet">
+    <% end %>
 
     <style>
       :root {
@@ -36,6 +41,7 @@
         --si-error: #ff6b81;
         --si-success: #3ddbc4;
         --si-radius: 14px;
+        --si-accent-font: <%= theme_font_stack(theme.accent_font) %>;
       }
 
       *, *::before, *::after { box-sizing: border-box; }
@@ -56,7 +62,7 @@
         background-size: cover;
         background-position: center;
         background-repeat: no-repeat;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        font-family: <%= theme_font_stack(theme.font_family) %>, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         font-size: 16px;
         line-height: 1.5;
         -webkit-font-smoothing: antialiased;
@@ -142,10 +148,15 @@
       .si-label {
         display: block;
         margin: 0 0 6px;
+        font-family: var(--si-accent-font, inherit);
         font-size: 0.875rem;
         font-weight: 600;
         color: var(--si-muted);
       }
+      <% if theme_accent_font_kind(theme) == 'pixel' %>
+      /* A pixel accent font, as in the admin: about 85%, at its one weight. */
+      .si-label { font-size-adjust: 0.64; font-synthesis: none; }
+      <% end %>
 
       .si-input-wrap { position: relative; }
 

@@ -1,10 +1,12 @@
 <% theme = AdminTheme.current %>
 
-<% font_url = theme_font_url(theme.font_family) %>
-<% if font_url %>
+<% font_urls = theme_font_urls(theme) %>
+<% if font_urls.any? %>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="<%= font_url %>" rel="stylesheet">
+  <% font_urls.each do |font_url| %>
+    <link href="<%= font_url %>" rel="stylesheet">
+  <% end %>
 <% end %>
 
 <style>
@@ -12,7 +14,9 @@
     --admin-primary: <%= theme.primary_color %>;
     --admin-primary-hover: <%= theme.secondary_color %>;
     --admin-secondary: <%= theme.secondary_color %>;
-    --admin-font: <%= theme.font_family %>;
+    --admin-font: <%= theme_font_stack(theme.font_family) %>;
+    /* Badges, counts, small headings, labels and meta lines. */
+    --admin-accent-font: <%= theme_font_stack(theme.accent_font) %>;
     --admin-radius: <%= theme.border_radius %>;
 
     --admin-bg: <%= theme.background_color %>;
@@ -89,6 +93,9 @@
     }
     <% unless theme.enable_animations %>
       document.documentElement.setAttribute('data-reduce-motion', '');
+    <% end %>
+    <% if (accent_kind = theme_accent_font_kind(theme)) %>
+      document.documentElement.setAttribute('data-accent-font', '<%= accent_kind %>');
     <% end %>
   })();
 </script>

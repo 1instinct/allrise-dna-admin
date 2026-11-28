@@ -31,6 +31,21 @@ class AdminSignInTest < ActionDispatch::IntegrationTest
     assert_select 'a[href="/password/recover"]'
   end
 
+  test 'the sign-in page uses the admin theme fonts' do
+    AdminTheme.delete_all
+    AdminTheme.create!(font_family: 'Michroma, sans-serif', accent_font_family: 'Press Start 2P, monospace')
+    get '/admin/orders'
+
+    assert_response :success
+    assert_select 'link[rel=stylesheet][href="https://fonts.googleapis.com/css2?family=Michroma&display=swap"]'
+    assert_select 'link[rel=stylesheet][href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap"]'
+    assert_includes response.body, 'font-family: Michroma, sans-serif, -apple-system'
+    assert_includes response.body, "--si-accent-font: 'Press Start 2P', monospace;"
+  ensure
+    AdminTheme.delete_all
+    Rails.cache.clear
+  end
+
   test 'a wrong password says so and keeps the email' do
     post '/login', params: { spree_user: { email: 'admin@example.com', password: 'nope' } }
 

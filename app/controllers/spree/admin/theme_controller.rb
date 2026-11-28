@@ -33,7 +33,7 @@ class Spree::Admin::ThemeController < Spree::Admin::BaseController
     params.require(:admin_theme).permit(
       :brand_name, :primary_color, :secondary_color, :surface_color,
       :background_color, :text_color, :sidebar_color, :border_radius,
-      :font_family, :color_mode, :enable_animations, :custom_css
+      :font_family, :accent_font_family, :color_mode, :enable_animations, :custom_css
     )
   end
 end
