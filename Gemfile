@@ -51,6 +51,7 @@ gem 'spree_reffiliate', github: '1instinct/spree_reffiliate'
 gem 'spree_loyalty_points', github: '1instinct/spree-loyalty-points'
 
 gem 'spree_editor', github: 'spree-contrib/spree_editor'
+gem 'spree_experiments', github: '1instinct/spree_experiments', branch: 'main'
 
 # doesn't support spree 4
 #gem 'spree_promo_users_codes', github: 'vinsol-spree-contrib/spree_promo_users_codes', branch: 'master'

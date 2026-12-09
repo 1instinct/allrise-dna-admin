@@ -74,6 +74,17 @@ GIT
       spree_core (= 4.2.5)
 
 GIT
+  remote: https://github.com/1instinct/spree_experiments.git
+  revision: 7eb93937b8c55a87afba8c76a53ba2cc759fe334
+  branch: main
+  specs:
+    spree_experiments (0.0.1)
+      deface (~> 1.5)
+      spree_api (~> 4.2)
+      spree_backend (~> 4.2)
+      spree_core (~> 4.2)
+
+GIT
   remote: https://github.com/1instinct/spree_reffiliate.git
   revision: 16a092086888b5d9f60aa8510f5bdddf4eb96953
   specs:
@@ -594,6 +605,7 @@ DEPENDENCIES
   spree_auth_devise (~> 4.3)
   spree_digital!
   spree_editor!
+  spree_experiments!
   spree_gateway (~> 3.9)
   spree_loyalty_points!
   spree_reffiliate!
