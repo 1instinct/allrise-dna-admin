@@ -123,6 +123,16 @@ jobs:
           RAILS_ENV: production
         run: bin/rails runner 'Rails.application.eager_load!; puts "booted"'
 
+      # Pre-deploy guard for the release phase (db:migrate). Known red like the steps above: it
+      # needs the app to boot. Details in .github/scripts/migration-guard.sh.
+      - name: Migration guard (known red until master boots)
+        continue-on-error: true
+        env:
+          RAILS_CMD: bin/rails
+          KNOWN_PENDING: ""
+          SCHEMA_DIFF_BASELINE: "0"
+        run: .github/scripts/migration-guard.sh
+
       # test/models and test/controllers are empty on master, so this runs no tests today.
       - name: Tests (test env does not boot on master, known red)
         continue-on-error: true

@@ -1,8 +1,8 @@
 name: Deploy (Heroku container)
 
 # Merging to master: test, then build the image and release it to the Heroku app
-# (`heroku container:push web` + `container:release web`, as push.sh did by hand).
-# There is no release phase, so migrations are NOT run here (see docs/ci-cd.md).
+# (`heroku container:push web` + `container:release web release`; push.sh only pushed web).
+# The `release` image (Dockerfile.release) runs `rails db:migrate` on every release (see docs/ci-cd.md).
 on:
   push:
     branches: [master]
@@ -60,9 +60,17 @@ jobs:
           node-version: 20
 
       - name: Install Heroku CLI
-        run: npm install --global heroku@10
+        run: npm install --global heroku@11
 
-      - name: Build and push image
+      # The release phase runs db:migrate on the new release. Take a backup first; if it
+      # fails, the deploy stops here and nothing is pushed.
+      - name: Back up the database
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP_PRODUCTION }}
+        run: heroku pg:backups:capture --app "$HEROKU_APP" --wait-interval 5
+
+      - name: Build and push images (web and release)
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
           HEROKU_APP: ${{ vars.HEROKU_APP_PRODUCTION }}
@@ -70,9 +78,13 @@ jobs:
         run: |
           heroku container:login
           heroku container:push web --app "$HEROKU_APP"
+          # Dockerfile.release is FROM the web image just pushed and runs db:migrate.
+          heroku container:push release --recursive --arg "HEROKU_APP=$HEROKU_APP" --app "$HEROKU_APP"
 
-      - name: Release image
+      # Both process types are released together; a failing release command aborts the
+      # release and the previous release keeps serving.
+      - name: Release images
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
           HEROKU_APP: ${{ vars.HEROKU_APP_PRODUCTION }}
-        run: heroku container:release web --app "$HEROKU_APP"
+        run: heroku container:release web release --app "$HEROKU_APP"
