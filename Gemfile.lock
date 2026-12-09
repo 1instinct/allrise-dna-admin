@@ -75,7 +75,7 @@ GIT
 
 GIT
   remote: https://github.com/1instinct/spree_experiments.git
-  revision: e901fab92c47ceed09d816af7751e6a996aca668
+  revision: 820e8e81d0a344b33379c81938bf5b58659abe58
   branch: main
   specs:
     spree_experiments (0.0.1)
