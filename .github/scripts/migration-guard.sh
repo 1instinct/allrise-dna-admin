@@ -23,7 +23,7 @@ fi
 $RAILS db:drop db:create db:schema:load || { echo "::error::could not load db/schema.rb into a fresh database"; exit 1; }
 cp db/schema.rb "$TMP/schema.committed.rb"
 
-pending=$($RAILS db:migrate:status | awk '$1=="down"{print $2}')
+pending=$($RAILS db:migrate:status | awk '$1=="down"{print $2}' | tr '\n' ' ')
 echo "Migrations not in db/schema.rb: ${pending:-none}"
 
 unknown=""
