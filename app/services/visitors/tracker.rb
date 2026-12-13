@@ -10,6 +10,9 @@ module Visitors
     URL_MAX = 2048
     TITLE_MAX = 255
     UTM_MAX = 255
+    PLATFORM_MAX = 16
+    APP_VERSION_MAX = 32
+    SURFACES = VisitorSession::SURFACES
 
     TABLET = /iPad|Tablet|Kindle|Silk|PlayBook|Nexus (7|9|10)|SM-T\d|Android(?!.*Mobile)/i.freeze
     MOBILE = /Mobi|iPhone|iPod|Android.*Mobile|Windows Phone|BlackBerry|BB10|Opera Mini|IEMobile/i.freeze
@@ -29,9 +32,13 @@ module Visitors
       @request_info = request_info || {}
     end
 
-    # Returns the session.
+    # Returns the session. A contact has one live session per surface (web, site, app).
     # The cart is the order token's (a guest cart), else the signed-in user's current cart.
-    def ping(url:, title: nil, referrer: nil, utm: nil, order_token: nil, user: nil, now: Time.current)
+    def ping(url:, title: nil, referrer: nil, utm: nil, order_token: nil, user: nil, surface: nil, platform: nil,
+             app_version: nil, now: Time.current)
+      surface = self.class.surface_for(surface)
+      platform = clip(platform, PLATFORM_MAX)
+      app_version = clip(app_version, APP_VERSION_MAX)
       url = clip(url, URL_MAX)
       title = clip(title, TITLE_MAX)
       utm = clean_utm(utm)
@@ -39,13 +46,16 @@ module Visitors
 
       session = nil
       VisitorSession.transaction do
-        session = live_session(now) || start_session(referrer, utm, now)
+        session = live_session(surface, now) || start_session(surface, referrer, utm, now)
         session.with_lock do
           new_page = url.present? && url != session.current_url
           session.current_url = url if url.present?
           session.current_title = title if new_page || title.present?
           session.last_seen_at = now
           session.order = order if order
+          session.user_id = user.id if user&.persisted?
+          session.platform = platform if platform
+          session.app_version = app_version if app_version
           fill_utm(session, utm)
           session.page_views += 1 if new_page
           session.save!
@@ -56,9 +66,18 @@ module Visitors
       session
     end
 
-    # The contact's session still within the window.
-    def live_session(now = Time.current)
-      contact.visitor_sessions.live(now).recent_first.first
+    # The contact's session on this surface still within the window (legacy rows with no surface are web).
+    def live_session(surface, now = Time.current)
+      surface = self.class.surface_for(surface)
+      scope = contact.visitor_sessions.live(now)
+      scope = surface == 'web' ? scope.where(surface: [nil, 'web']) : scope.where(surface: surface)
+      scope.recent_first.first
+    end
+
+    # web, site or app; anything else (or blank) is web.
+    def self.surface_for(value)
+      text = value.is_a?(String) ? value.strip.downcase : ''
+      SURFACES.include?(text) ? text : 'web'
     end
 
     # mobile, tablet or desktop from the user agent.
@@ -90,9 +109,9 @@ module Visitors
 
     private
 
-    def start_session(referrer, utm, now)
+    def start_session(surface, referrer, utm, now)
       contact.visitor_sessions.create!(
-        token: SecureRandom.urlsafe_base64(18), started_at: now, last_seen_at: now,
+        token: SecureRandom.urlsafe_base64(18), surface: surface, started_at: now, last_seen_at: now,
         referrer: clip(referrer, URL_MAX), utm_source: utm[:source], utm_medium: utm[:medium], utm_campaign: utm[:campaign],
         user_agent: clip(request_info[:user_agent], 1024), device: self.class.device_for(request_info[:user_agent]),
         ip: self.class.truncate_ip(request_info[:ip]), country: request_info[:country], page_views: 0
