@@ -39,6 +39,17 @@ GIT
       spree (~> 4.0, < 6.0)
 
 GIT
+  remote: https://github.com/1instinct/spree_crowdfunding.git
+  revision: e9bb74ec31bd05e88b571c91e2a9e01aac9efa5e
+  branch: main
+  specs:
+    spree_crowdfunding (0.0.1)
+      deface (~> 1.5)
+      spree_api (~> 4.2)
+      spree_backend (~> 4.2)
+      spree_core (~> 4.2)
+
+GIT
   remote: https://github.com/1instinct/spree_experiments.git
   revision: 820e8e81d0a344b33379c81938bf5b58659abe58
   branch: main
@@ -671,6 +682,7 @@ DEPENDENCIES
   spree_admin_native!
   spree_auth_devise (~> 4.3)
   spree_avatar!
+  spree_crowdfunding!
   spree_editor!
   spree_experiments!
   spree_gateway (~> 3.9)
