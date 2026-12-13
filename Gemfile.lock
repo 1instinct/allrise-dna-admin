@@ -50,6 +50,18 @@ GIT
       spree_core (~> 4.2)
 
 GIT
+  remote: https://github.com/1instinct/spree_questionnaires.git
+  revision: aa33b0fe8c2393771048ebb837a4432da8deb15c
+  branch: main
+  specs:
+    spree_questionnaires (0.0.1)
+      deface (~> 1.5)
+      spree_api (~> 4.2)
+      spree_backend (~> 4.2)
+      spree_core (~> 4.2)
+      spree_experiments
+
+GIT
   remote: https://github.com/1instinct/spree_reffiliate.git
   revision: 16a092086888b5d9f60aa8510f5bdddf4eb96953
   specs:
@@ -663,6 +675,7 @@ DEPENDENCIES
   spree_experiments!
   spree_gateway (~> 3.9)
   spree_loyalty_points!
+  spree_questionnaires!
   spree_reffiliate!
   spree_static_content!
   spring
