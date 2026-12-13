@@ -1,0 +1,90 @@
+name: Deploy (Heroku container)
+
+# Merging to master: test, then build the image and release it to the Heroku app
+# (`heroku container:push web` + `container:release web release`; push.sh only pushed web).
+# The `release` image (Dockerfile.release) runs `rails db:migrate` on every release (see docs/ci-cd.md).
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+
+permissions:
+  contents: read
+
+# Never run two deploys at once; queue instead of cancelling a half-finished one.
+concurrency:
+  group: deploy-heroku-container
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  production:
+    name: Deploy to Heroku (production)
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    steps:
+      - name: Require Heroku settings
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP_PRODUCTION }}
+        run: |
+          missing=""
+          [ -z "$HEROKU_API_KEY" ] && missing="$missing secret HEROKU_API_KEY"
+          [ -z "$HEROKU_APP" ] && missing="$missing variable HEROKU_APP_PRODUCTION"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing:$missing. See docs/ci-cd.md."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      # The Dockerfile on master copies .env.development, which is git-ignored, so an
+      # image cannot be built from a clean checkout. Fail with a reason, not a Docker error.
+      - name: Check the Dockerfile can build from a clean checkout
+        run: |
+          if grep -Eq '^COPY +\.env\.development' Dockerfile; then
+            echo "::error::Dockerfile copies .env.development, which is not in git. Merge the Dockerfile fix (see docs/ci-cd.md) before deploying from CI."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Heroku CLI
+        run: npm install --global heroku@11
+
+      # The release phase runs db:migrate on the new release. Take a backup first; if it
+      # fails, the deploy stops here and nothing is pushed.
+      - name: Back up the database
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP_PRODUCTION }}
+        run: heroku pg:backups:capture --app "$HEROKU_APP" --wait-interval 5
+
+      - name: Build and push images (web and release)
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP_PRODUCTION }}
+          DOCKER_BUILDKIT: "0" # same as push.sh
+        run: |
+          heroku container:login
+          heroku container:push web --app "$HEROKU_APP"
+          # Dockerfile.release is FROM the web image just pushed and runs db:migrate.
+          heroku container:push release --recursive --arg "HEROKU_APP=$HEROKU_APP" --app "$HEROKU_APP"
+
+      # Both process types are released together; a failing release command aborts the
+      # release and the previous release keeps serving.
+      - name: Release images
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP_PRODUCTION }}
+        run: heroku container:release web release --app "$HEROKU_APP"

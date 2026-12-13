@@ -1,0 +1,8 @@
+# Release-phase image for `heroku container:push release` / `container:release web release`.
+# It is the web image that was just pushed, with the release command as its CMD, so the
+# migration runs on exactly the code being released. Built by .github/workflows/deploy.yml:
+#   heroku container:push web
+#   heroku container:push release --recursive --arg HEROKU_APP=<app>
+ARG HEROKU_APP
+FROM registry.heroku.com/${HEROKU_APP}/web:latest
+CMD ["bundle", "exec", "rails", "db:migrate"]
