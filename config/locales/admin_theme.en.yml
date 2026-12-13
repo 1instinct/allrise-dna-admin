@@ -30,6 +30,7 @@ en:
         color_mode_system: "System (auto-detect)"
         color_mode_light: "Light"
         color_mode_dark: "Dark"
+        color_mode_help: "The default for everyone. Each person can switch between match device, light and dark with the button next to the account menu; their choice is kept in their browser."
         enable_animations: "Enable Animations"
         save: "Save Theme"
         reset: "Reset to Defaults"
