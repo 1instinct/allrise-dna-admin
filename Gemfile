@@ -58,6 +58,7 @@ gem 'spree_loyalty_points', github: '1instinct/spree-loyalty-points'
 
 gem 'spree_avatar', github: '1instinct/spree_avatar'
 gem 'spree_editor', github: 'spree-contrib/spree_editor'
+gem 'spree_experiments', github: '1instinct/spree_experiments', branch: 'main'
 # Companion gem for the Spree Admin Native mobile admin app (and its forks): QR device
 # pairing, new-order push notifications, the Home summary, tree views, the inbox, carts and
 # visitors (0.7.0). Pinned to a commit; see
