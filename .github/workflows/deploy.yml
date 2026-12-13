@@ -1,0 +1,115 @@
+name: Deploy (Heroku)
+
+# Merging to master: test, deploy to staging, then deploy to production.
+# Heroku builds the container from heroku.yml/Dockerfile when it receives the push
+# (the app's stack must already be `container`). The heroku.yml `release` phase runs
+# `rails db:migrate` on every release; a failing migration aborts the release and the previous
+# release keeps serving (see docs/ci-cd.md).
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+
+permissions:
+  contents: read
+
+# Never run two deploys at once; queue instead of cancelling a half-finished one.
+concurrency:
+  group: deploy-heroku
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  staging:
+    name: Deploy to Heroku (staging)
+    needs: test
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 45
+    steps:
+      - name: Require Heroku settings
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP_STAGING }}
+        run: |
+          missing=""
+          [ -z "$HEROKU_API_KEY" ] && missing="$missing secret HEROKU_API_KEY"
+          [ -z "$HEROKU_APP" ] && missing="$missing variable HEROKU_APP_STAGING"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing:$missing. See docs/ci-cd.md."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Heroku rejects pushes from a shallow clone
+
+      - name: Push to Heroku
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP_STAGING }}
+        run: |
+          umask 077
+          printf 'machine git.heroku.com\n  login heroku\n  password %s\n' "$HEROKU_API_KEY" > "$HOME/.netrc"
+          # No --force: if Heroku has commits that are not on master, this fails loudly.
+          git push "https://git.heroku.com/${HEROKU_APP}.git" "${GITHUB_SHA}:refs/heads/main"
+
+  production:
+    name: Deploy to Heroku (production)
+    needs: [test, staging]
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - name: Require Heroku settings
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP_PRODUCTION }}
+        run: |
+          missing=""
+          [ -z "$HEROKU_API_KEY" ] && missing="$missing secret HEROKU_API_KEY"
+          [ -z "$HEROKU_APP" ] && missing="$missing variable HEROKU_APP_PRODUCTION"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing:$missing. See docs/ci-cd.md."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Heroku CLI
+        run: npm install --global heroku@11
+
+      # Release phase runs db:migrate on the new release. Take a backup first; if it fails,
+      # the deploy stops here and nothing is pushed.
+      - name: Back up the database
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP_PRODUCTION }}
+          PG_ATTACHMENT: ""
+        run: |
+          if [ -n "$PG_ATTACHMENT" ]; then
+            heroku pg:backups:capture "$PG_ATTACHMENT" --app "$HEROKU_APP" --wait-interval 5
+          else
+            heroku pg:backups:capture --app "$HEROKU_APP" --wait-interval 5
+          fi
+
+      - name: Push to Heroku
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP_PRODUCTION }}
+        run: |
+          umask 077
+          printf 'machine git.heroku.com\n  login heroku\n  password %s\n' "$HEROKU_API_KEY" > "$HOME/.netrc"
+          git push "https://git.heroku.com/${HEROKU_APP}.git" "${GITHUB_SHA}:refs/heads/main"
