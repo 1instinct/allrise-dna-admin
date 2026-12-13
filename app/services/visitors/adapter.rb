@@ -15,29 +15,32 @@ module Visitors
       false
     end
 
-    # filters: online (true: seen in the last 2 minutes; false: not; unset: all), page, per_page.
+    # filters: online (true: seen in the last 2 minutes; false: not; unset: all), surface (web, site or
+    # app; web includes sessions from before surfaces; anything else is all), signed_in (true: only
+    # sessions with a Spree user), page, per_page.
     # Returns { records: [session], total: } most recently seen first.
     def sessions(filters = {})
       filters = normalize(filters)
-      scope = VisitorSession.includes(:contact, order: :line_items)
+      scope = VisitorSession.includes({ contact: :user }, :user, order: :line_items)
       case boolean(filters[:online])
       when true then scope = scope.online
       when false then scope = scope.offline
       end
+      scope = by_surface(scope, filters[:surface])
+      scope = scope.where.not(user_id: nil) if boolean(filters[:signed_in])
       per_page = (filters[:per_page].presence || PER_PAGE).to_i.clamp(1, PER_PAGE_MAX)
       page = [filters[:page].to_i, 1].max
       total = scope.count
       records = scope.recent_first.offset((page - 1) * per_page).limit(per_page).to_a
-      conversations = conversation_ids(records.map(&:contact_id))
-      { records: records.map { |s| present(s, conversations[s.contact_id]) }, total: total }
+      { records: present_all(records), total: total }
     end
 
     # The session hash plus pages: [{ url, title, at }] (newest first, the last 50), or nil.
     def session(id)
-      record = VisitorSession.includes(:contact, order: :line_items).find_by(id: id_of(id))
+      record = VisitorSession.includes({ contact: :user }, :user, order: :line_items).find_by(id: id_of(id))
       return unless record
 
-      present(record, conversation_ids([record.contact_id])[record.contact_id]).merge(
+      present_all([record]).first.merge(
         pages: record.pages.limit(Visitors.config.page_view_limit).map do |view|
           { url: view.url, title: view.title, at: Chat::Presenter.time(view.created_at) }
         end
@@ -59,8 +62,24 @@ module Visitors
 
     private
 
-    def present(record, conversation_id)
+    # present for a page of sessions, with the conversations, experiments, pledges and other
+    # surfaces looked up once for the page.
+    def present_all(records)
+      conversations = conversation_ids(records.map(&:contact_id))
+      extras = {
+        experiments: Visitors::Experiments.variants_for(records),
+        pledges: Visitors::Pledges.for(records.map(&:order).compact),
+        pledge_carts: Visitors::Pledges.pledge_carts(records.map(&:cart).compact),
+        also_on: other_surfaces(records)
+      }
+      records.map { |record| present(record, conversations[record.contact_id], **extras) }
+    end
+
+    def present(record, conversation_id, experiments: {}, pledges: {}, pledge_carts: {}, also_on: {})
       contact = record.contact
+      user = record.user || contact&.user
+      cart = Chat::Presenter.cart(record.cart)
+      cart = cart.merge(pledge_cart: true) if cart && pledge_carts[record.cart.id]
       utm = { source: record.utm_source, medium: record.utm_medium, campaign: record.utm_campaign }
       {
         id: record.id.to_s,
@@ -76,9 +95,43 @@ module Visitors
         last_seen_at: Chat::Presenter.time(record.last_seen_at),
         online: record.online?,
         page_views: record.page_views.to_i,
-        cart: Chat::Presenter.cart(record.cart),
-        conversation_id: conversation_id&.to_s
+        cart: cart,
+        conversation_id: conversation_id&.to_s,
+        surface: record.surface.presence || 'web',
+        visitor_id: contact&.visitor_token&.first(8),
+        platform: record.platform,
+        app_version: record.app_version,
+        user: user && { id: user.id.to_s, email: user.email, name: user_name(user) },
+        also_on: also_on[record.id] || [],
+        experiments: experiments[record.id] || [],
+        pledge: pledges[record.order_id]
       }
+    end
+
+    # { session id => [surfaces] }: the other surfaces the session's user is online on right now.
+    def other_surfaces(records)
+      user_ids = records.map { |r| r.user_id || r.contact&.user_id }.compact.uniq
+      return {} if user_ids.empty?
+
+      online = VisitorSession.online.where(user_id: user_ids).pluck(:user_id, :surface)
+      records.each_with_object({}) do |record, result|
+        uid = record.user_id || record.contact&.user_id
+        mine = record.surface.presence || 'web'
+        others = online.select { |user_id, surface| user_id == uid && (surface.presence || 'web') != mine }.map { |_, s| s.presence || 'web' }.uniq
+        result[record.id] = others if others.any?
+      end
+    end
+
+    def by_surface(scope, surface)
+      case surface.to_s
+      when 'web' then scope.where(surface: [nil, 'web'])
+      when 'site', 'app' then scope.where(surface: surface.to_s)
+      else scope
+      end
+    end
+
+    def user_name(user)
+      user.try(:profile)&.name.presence || user.try(:full_name).presence
     end
 
     # Each contact's current (not closed) conversation id.

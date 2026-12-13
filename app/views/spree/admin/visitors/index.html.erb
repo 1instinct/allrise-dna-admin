@@ -3,7 +3,7 @@
 <% end %>
 <%= render 'tabs', current: :live %>
 
-<div class="visitors" id="visitors-live" data-rows-url="<%= spree.admin_visitors_path(rows: 1, page: (@page if @page > 1)) %>">
+<div class="visitors" id="visitors-live" data-rows-url="<%= spree.admin_visitors_path(rows: 1, page: (@page if @page > 1), surface: filter_surface, signed_in: filter_signed_in) %>">
   <div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
     <p class="mb-0" data-role="summary">
       <strong data-role="count"><%= @total %></strong> <%= 'visitor'.pluralize(@total) %> online now
@@ -14,17 +14,30 @@
     </p>
   </div>
 
+  <%= form_tag spree.admin_visitors_path, method: :get, class: 'form-inline mb-3', role: 'search', 'aria-label': 'Filter visitors' do %>
+    <%= label_tag :surface, 'Surface', class: 'mr-2' %>
+    <%= select_tag :surface, options_for_select([%w[All all], %w[Web web], %w[Site site], %w[App app]], @surface),
+                   class: 'custom-select custom-select-sm mr-3' %>
+    <div class="form-check mr-3">
+      <%= check_box_tag :signed_in, '1', @signed_in, class: 'form-check-input' %>
+      <%= label_tag :signed_in, 'Signed in only', class: 'form-check-label' %>
+    </div>
+    <%= submit_tag 'Filter', name: nil, class: 'btn btn-sm btn-outline-secondary' %>
+  <% end %>
+
   <div class="table-responsive">
     <table class="table visitors__table">
       <caption class="sr-only">Visitors online now</caption>
       <thead>
         <tr>
+          <th scope="col">Surface</th>
           <th scope="col">Visitor</th>
           <th scope="col">Page</th>
           <th scope="col">On site</th>
           <th scope="col">Device</th>
           <th scope="col">Country</th>
           <th scope="col">Campaign</th>
+          <% if visitors_experiments? %><th scope="col">Experiments</th><% end %>
           <th scope="col">Cart</th>
           <th scope="col" class="text-right"><span class="sr-only">Actions</span></th>
         </tr>
@@ -37,8 +50,8 @@
 
   <% if @total > Spree::Admin::VisitorsController::PER_PAGE %>
     <nav aria-label="Pages" class="d-flex justify-content-between">
-      <%= link_to '← Newer', spree.admin_visitors_path(page: @page - 1), class: 'btn btn-sm btn-outline-secondary' if @page > 1 %>
-      <%= link_to 'Older →', spree.admin_visitors_path(page: @page + 1), class: 'btn btn-sm btn-outline-secondary ml-auto' if @page * Spree::Admin::VisitorsController::PER_PAGE < @total %>
+      <%= link_to '← Newer', spree.admin_visitors_path(page: @page - 1, surface: filter_surface, signed_in: filter_signed_in), class: 'btn btn-sm btn-outline-secondary' if @page > 1 %>
+      <%= link_to 'Older →', spree.admin_visitors_path(page: @page + 1, surface: filter_surface, signed_in: filter_signed_in), class: 'btn btn-sm btn-outline-secondary ml-auto' if @page * Spree::Admin::VisitorsController::PER_PAGE < @total %>
     </nav>
   <% end %>
 </div>
