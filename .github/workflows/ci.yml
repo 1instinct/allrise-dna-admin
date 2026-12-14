@@ -44,6 +44,9 @@ jobs:
       DATABASE_PORT: "5432"
       DATABASE_NAME: app_test
       BUNDLE_PATH: ${{ github.workspace }}/.bundle-cache
+      # The Gemfile pulls private gems from GitHub (spree_experiments). Add a repository secret
+      # PRIVATE_GEMS_TOKEN: a fine-grained token with read access to those repos' contents.
+      BUNDLE_GITHUB__COM: x-access-token:${{ secrets.PRIVATE_GEMS_TOKEN }}
       # config/initializers/dotenv.rb requires these keys in test; placeholders are enough
       # (see CLAUDE.md). None of them is a real credential.
       AWS_ACCESS_KEY_ID: placeholder
