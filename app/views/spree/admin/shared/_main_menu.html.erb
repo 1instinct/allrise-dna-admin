@@ -125,6 +125,32 @@
     </ul>
   <% end %>
 
+  <% if can? :admin, Spree::Review %>
+    <ul class="nav nav-sidebar border-bottom" id="sidebarReviews">
+      <%= tab :reviews, label: 'Reviews', icon: 'review.svg', url: spree.admin_reviews_path %>
+      <%# reviews-menu: more review tabs go below this line %>
+      <li class="sidebar-menu-item d-block w-100 position-relative <%= 'selected' if controller_name == 'reviews' && params[:subject] == 'store' %>" id="sidebar_store_reviews">
+        <%= link_to_with_icon 'store.svg', 'Store reviews', spree.admin_reviews_path(subject: 'store'), class: 'w-100 p-3 d-flex align-items-center' %>
+      </li>
+      <% if can? :admin, Spree::ProductQuestion %>
+        <li class="sidebar-menu-item d-block w-100 position-relative <%= 'selected' if controller_name == 'product_questions' %>" id="sidebar_product_questions">
+          <%= link_to_with_icon 'chat.svg', 'Questions', spree.admin_product_questions_path, class: 'w-100 p-3 d-flex align-items-center' %>
+        </li>
+      <% end %>
+      <%= tab :review_requests, label: 'Review emails', icon: 'envelope.svg', url: spree.admin_review_requests_path %>
+      <% if can? :admin, Spree::ReviewAttribute %>
+        <li class="sidebar-menu-item d-block w-100 position-relative <%= 'selected' if controller_name == 'review_attributes' %>" id="sidebar_review_questions">
+          <%= link_to_with_icon 'list.svg', 'Review questions', spree.admin_review_attributes_path, class: 'w-100 p-3 d-flex align-items-center' %>
+        </li>
+      <% end %>
+      <% if can? :admin, Spree::ReviewSetting %>
+        <li class="sidebar-menu-item d-block w-100 position-relative <%= 'selected' if controller_name == 'review_settings' %>" id="sidebar_review_settings">
+          <%= link_to_with_icon 'settings.svg', 'Review settings', spree.edit_admin_review_settings_path, class: 'w-100 p-3 d-flex align-items-center' %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+
   <% if can? :admin, AffiliateAccount %>
     <ul class="nav nav-sidebar border-bottom" id="sidebarAffiliates">
       <%= tab :affiliate_accounts, label: 'Affiliates', icon: 'money.svg', url: spree.admin_affiliate_accounts_path, match_path: Spree::Admin::AffiliatesTabHelper.affiliates_tab_match_path(spree.admin_path) %>

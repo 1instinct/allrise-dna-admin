@@ -643,6 +643,33 @@ body.admin .dropdown-menu li a:hover {
   color: var(--admin-text);
 }
 
+/* Colour-mode toggle (_color_mode_toggle.html.erb): shows the icon for the mode in
+   use, which <html data-color-mode> carries. */
+body.admin header.header .color-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--admin-text);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+body.admin header.header .color-mode-toggle:hover,
+body.admin header.header .color-mode-toggle:focus-visible {
+  background-color: rgba(127, 127, 127, 0.12);
+  background-color: color-mix(in srgb, var(--admin-primary) 12%, transparent);
+}
+
+body.admin .color-mode-icon { display: none; }
+[data-color-mode="system"] body.admin .color-mode-icon-system,
+[data-color-mode="light"] body.admin .color-mode-icon-light,
+[data-color-mode="dark"] body.admin .color-mode-icon-dark { display: block; }
+html:not([data-color-mode]) body.admin .color-mode-icon-system { display: block; }
+
 /* Account menu (_account_nav.html.erb): theme colours in both modes, 44px tap targets. */
 body.admin .account-nav-menu {
   min-width: 240px;

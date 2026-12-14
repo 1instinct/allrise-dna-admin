@@ -4,8 +4,8 @@ class ApidocsController < ActionController::Base
     key :swagger, '2.0'
     info do
       key :version, '1.0.0'
-      key :title, 'POL Ecommerce website'
-      key :description, 'POL App and Website. Types of user in this are User.'
+      key :title, 'Ecommerce website'
+      key :description, 'App and Website. Types of user in this are User.'
       contact do
         key :name, 'Mayank Gandhi'
       end
@@ -31,6 +31,10 @@ class ApidocsController < ActionController::Base
     Spree::Api::V1::ContactsController,
     Spree::Api::V1::MessagesController,
     Spree::Api::V1::ThreadsController,
+    Spree::Api::V1::ProductReviewsController,
+    Spree::Api::V1::Admin::ReviewSummariesController,
+    Spree::Api::V1::StoreReviewsController,
+    Spree::Api::V1::ProductQuestionsController,
     SwaggerGlobalModel,
     self,
   ].freeze

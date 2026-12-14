@@ -7,7 +7,7 @@ module Spree
         # Identity is the X-Visitor-Token header, a random id the widget keeps in localStorage
         # (20 to 64 characters of A-Z, a-z, 0-9, _ and -). An unknown well-formed token is accepted: the
         # contact is made for it on the first visit ping or message; responses carry the visitor_token to
-        # keep. A signed-in customer's Spree token (Authorization: Bearer, or X-Spree-Token) links
+        # keep. X-Experiments-Anon-Id is accepted in its place when X-Visitor-Token is absent. A signed-in customer's Spree token (Authorization: Bearer, or X-Spree-Token) links
         # the contact to the account; a missing, invalid or expired one is simply anonymous.
         #
         # Errors are { "error": "message", "fields": { ... } } like the app's other v1 endpoints;
@@ -31,7 +31,13 @@ module Spree
           private
 
           def visitor_token_header
-            request.headers['X-Visitor-Token'].presence
+            primary = request.headers['X-Visitor-Token'].presence
+            return primary if primary
+
+            # experiments-js clients send the same id as X-Experiments-Anon-Id. A malformed one is
+            # treated as absent (never a 401), so experiments-only clients keep working.
+            fallback = request.headers['X-Experiments-Anon-Id'].presence
+            fallback if fallback && Contact.valid_visitor_token?(fallback)
           end
 
           def reject_malformed_visitor_token

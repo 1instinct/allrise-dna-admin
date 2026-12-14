@@ -2,15 +2,19 @@
 # ends after Visitors.config.session_window without a ping; the next ping starts a new one.
 class VisitorSession < ApplicationRecord
   DEVICES = %w[mobile tablet desktop].freeze
+  SURFACES = %w[web site app].freeze
 
   belongs_to :contact
   belongs_to :order, class_name: 'Spree::Order', optional: true
+  belongs_to :user, class_name: 'Spree::User', optional: true
   # page_views is the column counting them.
   has_many :pages, -> { order(created_at: :desc, id: :desc) }, class_name: 'VisitorPageView', dependent: :delete_all
   has_many :conversations, class_name: 'ThreadTable', dependent: :nullify
 
   validates :token, presence: true, uniqueness: true
   validates :device, inclusion: { in: DEVICES }, allow_nil: true
+  validates :surface, inclusion: { in: SURFACES }
+  before_validation { self.surface = 'web' if surface.blank? }
 
   scope :online, ->(now = Time.current) { where('visitor_sessions.last_seen_at >= ?', now - Visitors.config.online_window) }
   scope :offline, ->(now = Time.current) { where('visitor_sessions.last_seen_at < ?', now - Visitors.config.online_window) }

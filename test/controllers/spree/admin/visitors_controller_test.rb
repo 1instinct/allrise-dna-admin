@@ -6,6 +6,7 @@ require 'test_helper'
 class Spree::Admin::VisitorsControllerTest < ActionDispatch::IntegrationTest
   include Warden::Test::Helpers
   include ChatTestHelper
+  include VisitorGemStubs
 
   setup do
     @admin = chat_admin(email: 'visitors-admin@example.com')
@@ -108,6 +109,136 @@ class Spree::Admin::VisitorsControllerTest < ActionDispatch::IntegrationTest
 
     json(:get, '/admin/visitors/0')
     assert_response :not_found
+  end
+
+  def app_session(user:)
+    contact = chat_contact(visitor_token: Contact.generate_visitor_token, name: 'Cy App', email: 'cy@example.com', user: user)
+    Visitors::Tracker.new(contact).ping(url: 'app:///Home', title: 'Home', surface: 'app', platform: 'ios', app_version: '2.3.1', user: user)
+  end
+
+  test 'Live shows a surface badge, the signed-in person and the other surface they are on' do
+    user = create(:user, email: 'cy@example.com')
+    web = Visitors::Tracker.new(@contact).ping(url: '/mug', user: user)
+    app = app_session(user: user)
+
+    get '/admin/visitors'
+
+    assert_select "tr[data-session='#{app.id}']" do
+      assert_select 'span.badge.visitors__surface', text: 'App · iOS 2.3.1'
+      assert_select "a[href='/admin/users/#{user.id}/edit']", text: 'cy@example.com'
+      assert_select 'div', text: /Also on: Web/
+    end
+    assert_select "tr[data-session='#{web.id}'] span.visitors__surface", text: 'Web'
+    assert_select 'th', text: 'Experiments', count: 0
+    assert_select "tr[data-session='#{app.id}'] td", text: /—/
+  end
+
+  test 'Live filters by surface and signed in, in the table and the refresh URL' do
+    user = create(:user, email: 'cy@example.com')
+    app = app_session(user: user)
+
+    get '/admin/visitors?surface=app'
+    assert_select "tr[data-session='#{app.id}']"
+    assert_select "tr[data-session='#{@session.id}']", 0
+    assert_select "option[selected][value='app']"
+    assert_select '#visitors-live[data-rows-url*="surface=app"]'
+
+    get '/admin/visitors?signed_in=1&rows=1'
+    assert_select "tr[data-session='#{app.id}']"
+    assert_select "tr[data-session='#{@session.id}']", 0
+
+    get '/admin/visitors?surface=bogus'
+    assert_select "tr[data-session='#{@session.id}']"
+    assert_select 'form[role=search] label', text: 'Surface'
+    assert_select "input[type=checkbox][name=signed_in]"
+
+    body = json(:get, '/admin/visitors?surface=app')
+    assert_equal [app.id.to_s], body['data'].map { |s| s['id'] }
+    assert_equal %w[app ios 2.3.1], body['data'].first.values_at('surface', 'platform', 'app_version')
+    assert_equal user.id.to_s, body['data'].first.dig('user', 'id')
+    assert_equal user.id.to_s, body['data'].first['user_id'], 'the older keys stay'
+  end
+
+  test 'experiment chips and pledges show only where the gems exist' do
+    order = completed_order(user: nil)
+    @session.update!(order: order)
+    assignment = fake_model(:subject_key, :experiment_key, :variant_key)
+    %w[a b c d].each { |key| assignment.create(subject_key: @contact.visitor_token, experiment_key: key, variant_key: 'v') }
+    pledge = fake_model(:order_id, :order, :campaign, :amount, :currency, :status)
+    pledge.create(order_id: order.id, order: order, campaign: 'Big Film', amount: 25, currency: 'USD', status: 'pledged')
+
+    with_stubbed_spree_constants(Assignment: assignment, Pledge: pledge) do
+      get '/admin/visitors'
+      assert_select 'th', text: 'Experiments'
+      assert_select "tr[data-session='#{@session.id}']" do
+        assert_select 'span.badge', text: 'a: v'
+        assert_select 'span.badge', text: 'c: v'
+        assert_select 'span.badge', text: 'd: v', count: 0
+        assert_select 'td', text: /\+1/
+        assert_select 'span.badge-success', text: /Pledged 25.00 USD · Big Film/
+      end
+      body = json(:get, '/admin/visitors')
+      assert_equal 4, body['data'].first['experiments'].size
+      assert_equal 'Big Film', body.dig('data', 0, 'pledge', 'campaign')
+    end
+  end
+
+  test 'a visit shows the Identity panel with other sessions, and the Pledges panel' do
+    user = create(:user, email: 'cy@example.com')
+    app = app_session(user: user)
+    other = Visitors::Tracker.new(@contact).ping(url: '/mug', user: user)
+
+    get "/admin/visitors/#{app.id}"
+
+    assert_select '#visitor-identity' do
+      assert_select 'span.visitors__surface', text: 'App · iOS 2.3.1'
+      assert_select 'code', text: app.contact.visitor_token.first(8)
+      assert_select "a[href='/admin/users/#{user.id}/edit']", text: 'cy@example.com'
+      assert_select "a[href='/admin/visitors/#{other.id}']"
+      assert_select 'dt', text: 'Experiments', count: 0
+    end
+    assert_select '#visitor-pledges', text: /No pledges/
+
+    order = completed_order(user: user)
+    pledge = fake_model(:order_id, :order, :campaign, :amount, :currency, :status)
+    pledge.create(order_id: order.id, order: order, campaign: 'Big Film', amount: 25, currency: 'USD', status: 'pledged')
+    with_stubbed_spree_constants(Pledge: pledge) do
+      get "/admin/visitors/#{app.id}"
+      assert_select '#visitor-pledges', text: /Big Film/
+    end
+    body = json(:get, "/admin/visitors/#{app.id}")
+    assert_equal 'app', body.dig('data', 'surface')
+  end
+
+  test 'Carts add Surface and Visitor columns from the newest session, and the Pledge badge' do
+    get '/admin/visitors/carts'
+    assert_select 'th', text: 'Surface'
+    assert_select 'th', text: 'Visitor'
+    assert_select 'tr', text: /#{@cart.number}/ do
+      assert_select 'span.visitors__surface', text: 'Web'
+      assert_select "a[href='/admin/visitors/#{@session.id}']", text: 'Ada Example'
+      assert_select 'span.badge-warning', 0
+    end
+    bare = chat_cart(email: 'bare@example.com')
+    get '/admin/visitors/carts'
+    assert_select 'tr', text: /#{bare.number}/ do
+      assert_select 'span.visitors__surface', 0
+    end
+
+    app_cart = chat_cart(email: 'app@example.com')
+    Visitors::Tracker.new(chat_contact(visitor_token: Contact.generate_visitor_token, email: 'app@example.com'))
+                     .ping(url: 'app:///Cart', surface: 'app', platform: 'android', order_token: app_cart.token)
+    Visitors::Pledges.stub(:pledge_carts, ->(orders) { orders.map { |o| [o.id, true] }.to_h }) do
+      get '/admin/visitors/carts'
+      assert_select 'tr', text: /#{app_cart.number}/ do
+        assert_select 'span.visitors__surface', text: 'App · Android'
+        assert_select 'span.badge-warning', text: 'Pledge'
+      end
+      body = json(:get, '/admin/visitors/carts')
+      row = body['data'].find { |c| c['number'] == app_cart.number }
+      assert_equal ['app', 'android', true], row.values_at('surface', 'platform', 'pledge_cart')
+      assert row['visitor_session_id']
+    end
   end
 
   test 'non-admins are refused' do

@@ -1,0 +1,122 @@
+name: CI
+
+# Runs on pull requests and is also called by deploy.yml before any deploy.
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Cancel superseded PR runs. When called from deploy.yml the group is unique per run.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  TEST_BASELINE: 1 # known failures + errors on master, see the Tests step
+
+jobs:
+  test:
+    name: Rails tests (Postgres)
+    # Ruby 2.7.2 (locked, see CLAUDE.md) is only published for ubuntu 22.04 and older.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      RAILS_ENV: test
+      DISABLE_SPRING: "1"
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/app_test
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_USER: postgres
+      DATABASE_PASS: postgres
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: app_test
+      BUNDLE_PATH: ${{ github.workspace }}/.bundle-cache
+      # config/initializers/dotenv.rb requires these keys in test; placeholders are enough
+      # (see CLAUDE.md). None of them is a real credential.
+      AWS_ACCESS_KEY_ID: placeholder
+      AWS_BUCKET_NAME: placeholder
+      AWS_REGION_NAME: placeholder
+      AWS_SECRET_ACCESS_KEY: placeholder
+      COMPANY_LOGO: placeholder
+      COMPANY_BACKGROUND: placeholder
+      DEVISE_SECRET_KEY: placeholder
+      PUSHER_APP_ID: placeholder
+      PUSHER_KEY: placeholder
+      PUSHER_SECRET: placeholder
+      PUSHER_CLUSTER: placeholder
+      TOKEN_EXPIRATION: placeholder
+      TOKEN_KEY_BASE: placeholder
+      DNA_API_URL: http://example.com
+      DNA_API_KEY: placeholder
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "2.7.2"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Install libpq
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libpq-dev
+
+      # Gemfile.lock only lists the `ruby` platform, which compiles nokogiri from
+      # source. Adding the runner platform (in the CI checkout only) uses prebuilt gems.
+      - name: Add runner platform to the lockfile
+        run: bundle lock --add-platform "$(ruby -e 'print Gem::Platform.local.to_s')"
+
+      - uses: actions/cache@v4
+        with:
+          path: .bundle-cache
+          key: bundle-${{ runner.os }}-ruby2.7.2-${{ hashFiles('Gemfile.lock') }}
+
+      - name: Install gems
+        run: bundle install --jobs 4 --retry 3
+
+      # bin/rails, not `bundle exec rails`: under `bundle exec` Ruby 2.7.2 has already
+      # activated its default `uri` 0.10.0, which conflicts with the locked uri 1.1.1.
+      - name: Prepare database
+        run: bin/rails db:create db:schema:load
+
+      # Pre-deploy guard for the heroku.yml release phase (db:migrate): schema drift, migrate and
+      # rollback round trip on a throwaway database. Details in .github/scripts/migration-guard.sh.
+      - name: Migration guard
+        env:
+          RAILS_CMD: bin/rails
+          KNOWN_PENDING: ""
+          SCHEMA_DIFF_BASELINE: "0"
+        run: .github/scripts/migration-guard.sh
+
+      # One known error: Profiles::AvatarUploadTest "dimensions come from the header" calls
+      # ImageMagick `identify` on a pixel-less PNG, which the runner's ImageMagick rejects
+      # (1308 runs, 0 failures, 1 error). A ratchet keeps that known set from growing.
+      - name: Tests (ratchet against the known error)
+        run: |
+          set +e
+          bin/rails test 2>&1 | tee "$RUNNER_TEMP/test.log"
+          summary=$(grep -E "^[0-9]+ runs, " "$RUNNER_TEMP/test.log" | tail -1)
+          echo "tests: $summary (baseline failures+errors: $TEST_BASELINE)"
+          if [ -z "$summary" ]; then
+            echo "::error::The test run did not finish"
+            exit 1
+          fi
+          failures=$(echo "$summary" | sed -E 's/.* ([0-9]+) failures?, ([0-9]+) errors?.*/\1 \2/' | awk '{print $1+$2}')
+          if [ "$failures" -gt "$TEST_BASELINE" ]; then
+            echo "::error::Failures plus errors rose from $TEST_BASELINE to $failures"
+            exit 1
+          fi

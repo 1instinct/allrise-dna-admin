@@ -1,17 +1,23 @@
 <% if sessions.empty? %>
   <tr data-total="0">
-    <td colspan="8" class="text-center text-muted py-4">Nobody is on the storefront right now.</td>
+    <td colspan="<%= visitors_experiments? ? 10 : 9 %>" class="text-center text-muted py-4">Nobody is on the storefront right now.</td>
   </tr>
 <% end %>
 <% sessions.each_with_index do |session, index| %>
   <tr data-session="<%= session[:id] %>" <%= "data-total=#{@total}" if index.zero? && @total %>>
+    <td><%= visitor_surface_badge(session) %></td>
     <td>
       <div class="d-flex align-items-center">
         <%= visitor_online_dot(session[:online]) %>
         <%= link_to visitor_label(session), spree.admin_visitor_path(session[:id]), class: 'ml-2 font-weight-bold' %>
       </div>
-      <% if session.dig(:contact, :email).present? && session.dig(:contact, :name).present? %>
+      <% if session[:user] %>
+        <div class="small">Signed in: <%= visitor_user_link(session) %></div>
+      <% elsif session.dig(:contact, :email).present? && session.dig(:contact, :name).present? %>
         <div class="small text-muted"><%= session.dig(:contact, :email) %></div>
+      <% end %>
+      <% if session[:also_on].present? %>
+        <div class="small text-muted">Also on: <%= session[:also_on].map { |surface| surface.capitalize }.to_sentence %></div>
       <% end %>
     </td>
     <td class="visitors__page">
@@ -25,12 +31,27 @@
     <td class="text-capitalize"><%= session[:device] %></td>
     <td><%= session[:country].presence || '—' %></td>
     <td class="small"><%= visitor_utm(session[:utm]).presence || '—' %></td>
+    <% if visitors_experiments? %>
+      <td>
+        <% chips = session[:experiments] || [] %>
+        <% chips.first(3).each do |chip| %>
+          <span class="badge badge-light mr-1"><%= chip[:key] %>: <%= chip[:variant] %></span>
+        <% end %>
+        <% if chips.size > 3 %><span class="small text-muted">+<%= chips.size - 3 %></span><% end %>
+        <% if chips.empty? %><span class="text-muted">—</span><% end %>
+      </td>
+    <% end %>
     <td>
+      <% if (pledge = session[:pledge]) %>
+        <div class="small"><span class="badge badge-success"><%= visitor_pledge_text(pledge) %></span></div>
+      <% end %>
       <% if (cart = session[:cart]) %>
         <%= link_to spree.cart_admin_order_path(cart[:order_number]) do %>
           <%= pluralize(cart[:item_count], 'item') %> · <%= cart[:total] %> <%= cart[:currency] %>
         <% end %>
-      <% else %>
+        <% if cart[:pledge_cart] %><span class="badge badge-warning ml-1">Pledge</span><% end %>
+      <% end %>
+      <% if session[:cart].nil? && session[:pledge].nil? %>
         <span class="text-muted">—</span>
       <% end %>
     </td>

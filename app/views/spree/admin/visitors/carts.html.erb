@@ -26,6 +26,8 @@
       <thead>
         <tr>
           <th scope="col">Cart</th>
+          <th scope="col">Surface</th>
+          <th scope="col">Visitor</th>
           <th scope="col">Customer</th>
           <th scope="col">Items</th>
           <th scope="col" class="text-right">Total</th>
@@ -35,11 +37,22 @@
       </thead>
       <tbody>
         <% if @carts.empty? %>
-          <tr><td colspan="6" class="text-center text-muted py-4">No <%= @status %> carts.</td></tr>
+          <tr><td colspan="8" class="text-center text-muted py-4">No <%= @status %> carts.</td></tr>
         <% end %>
         <% @carts.each do |cart| %>
           <tr>
-            <td><%= link_to cart[:number], spree.cart_admin_order_path(cart[:number]), class: 'font-weight-bold' %></td>
+            <td>
+              <%= link_to cart[:number], spree.cart_admin_order_path(cart[:number]), class: 'font-weight-bold' %>
+              <% if cart[:pledge_cart] %><span class="badge badge-warning ml-1">Pledge</span><% end %>
+            </td>
+            <td><%= cart[:surface] ? visitor_surface_badge(cart) : content_tag(:span, '—', class: 'text-muted') %></td>
+            <td>
+              <% if cart[:visitor_session_id] %>
+                <%= link_to cart[:visitor].values.compact.first.presence || "Visitor ##{cart[:visitor_session_id]}", spree.admin_visitor_path(cart[:visitor_session_id]) %>
+              <% else %>
+                <span class="text-muted">—</span>
+              <% end %>
+            </td>
             <td><%= cart[:email].presence || content_tag(:span, 'Guest', class: 'text-muted') %></td>
             <td>
               <ul class="list-unstyled mb-0 small visitors__items">

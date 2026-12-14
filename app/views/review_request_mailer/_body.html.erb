@@ -1,0 +1,69 @@
+<%# Shared by request_review and reminder; layouts/store_mailer adds the background, logo and footer.
+    Inline styles for the light look; the em-* classes are the dark-mode hooks (shared/_email_frame). %>
+<% t = email_theme %>
+<% content_for :email_preheader do %>
+  <%= @reminder ? 'There’s still time to rate' : 'Tap a star to rate' %> what you got in order <%= @order.number %>.
+<% end %>
+<% content_for :email_footer_note do %>
+  This link is just for you<% if @expires_on %> and works until <%= l(@expires_on, format: :long) %><% end %>.
+  Don't want these emails? <a href="<%= @opt_out_url %>" style="color:<%= t[:footer] %>;">Stop review emails</a>.
+<% end %>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="em-text">
+  <tr>
+    <td style="padding:0 0 10px 0;font-family:<%= t[:heading_font] %>;font-size:20px;line-height:28px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:<%= t[:text] %>;">
+      <%= @subject %>
+    </td>
+  </tr>
+  <tr>
+    <td style="padding:0 0 22px 0;font-size:15px;line-height:23px;color:<%= t[:text] %>;">
+      <% if @reminder %>
+        You can still rate the pieces from order <%= @order.number %>.
+      <% else %>
+        Your order <%= @order.number %> shipped a little while ago. We'd like to know what you think.
+      <% end %>
+      Tap a star to rate each piece. You can add a few words or photos on the next page, or leave it at the stars.
+    </td>
+  </tr>
+  <% @items.each do |item| %>
+    <tr>
+      <td class="em-rule" style="padding:18px 0;border-top:1px solid <%= t[:rule] %>;" id="item-<%= item[:line_item_id] %>">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <% if item[:image_url] %>
+              <td width="88" valign="top" style="padding:0 16px 0 0;">
+                <img src="<%= item[:image_url] %>" width="88" height="88" alt="<%= item[:name] %>" style="display:block;border:0;width:88px;height:88px;object-fit:cover;border-radius:12px;">
+              </td>
+            <% end %>
+            <td valign="top">
+              <div style="font-size:16px;line-height:22px;font-weight:bold;color:<%= t[:text] %>;"><%= item[:name] %></div>
+              <% if item[:variant_label].present? %>
+                <div class="em-muted" style="font-size:13px;line-height:20px;color:<%= t[:muted] %>;"><%= item[:variant_label] %></div>
+              <% end %>
+              <div style="padding-top:6px;white-space:nowrap;">
+                <% item[:stars].each do |star| %><a href="<%= star[:url] %>" aria-label="<%= star[:label] %>" title="<%= star[:label] %>" class="em-link" style="display:inline-block;padding:2px 8px 2px 0;font-size:34px;line-height:40px;color:<%= t[:accent] %>;text-decoration:none;">&#9734;</a><% end %>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  <% end %>
+  <tr>
+    <td class="em-rule" style="padding:22px 0 0 0;border-top:1px solid <%= t[:rule] %>;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td class="em-button" style="background-color:<%= t[:button_bg] %>;border-radius:999px;">
+            <a href="<%= @review_url %>" class="em-button" style="display:inline-block;padding:13px 26px;font-family:<%= t[:heading_font] %>;font-size:13px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:<%= t[:button_text] %>;text-decoration:none;border-radius:999px;">Open your review page</a>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+  <% if @points %>
+    <tr>
+      <td class="em-muted" style="padding:16px 0 0 0;font-size:14px;line-height:21px;color:<%= t[:muted] %>;">
+        Members earn <%= @points %> points for every review<% if @photo_bonus %>, plus <%= @photo_bonus %> with a photo<% end %>, whatever the rating.
+      </td>
+    </tr>
+  <% end %>
+</table>
