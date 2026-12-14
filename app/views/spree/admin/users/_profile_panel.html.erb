@@ -1,4 +1,7 @@
+<%# Only a saved profile: a refused save can leave an unsaved one on the user, and the
+    Hide/Unhide buttons need its id. %>
 <% profile = user.respond_to?(:profile) ? user.profile : nil %>
+<% profile = nil unless profile&.persisted? %>
 <div data-hook="admin_user_profile_panel" id="admin_user_profile_panel" class="card mb-3">
   <div class="card-header">
     <h1 class="card-title mb-0 h5">Profile</h1>

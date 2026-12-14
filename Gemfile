@@ -58,6 +58,12 @@ gem 'spree_loyalty_points', github: '1instinct/spree-loyalty-points'
 
 gem 'spree_avatar', github: '1instinct/spree_avatar'
 gem 'spree_editor', github: 'spree-contrib/spree_editor'
+# Companion gem for the Spree Admin Native mobile admin app (and its forks): QR device
+# pairing, new-order push notifications, the Home summary, tree views, the inbox, carts and
+# visitors (0.7.0). Pinned to a commit; see
+# https://github.com/1instinct/spree-admin-native/tree/520fe6a57b429cc8cc611bf079046fe717518b45/gems/spree_admin_native
+gem 'spree_admin_native', github: '1instinct/spree-admin-native', ref: '520fe6a57b429cc8cc611bf079046fe717518b45',
+                          glob: 'gems/spree_admin_native/*.gemspec'
 
 gem 'paperclip', '~> 6.1.0'
 
@@ -72,6 +78,12 @@ gem 'rest-client'
 gem 'jwt', '~> 2.7'
 # Tool to create APi and it's documentation
 gem 'swagger-blocks'
+
+# Error and performance reporting; off until SENTRY_DSN is set (config/initializers/sentry.rb).
+# Unpinned on purpose so bundler picks a release that supports Ruby 2.7.2; newer sentry-ruby
+# releases need Ruby 3.
+gem 'sentry-ruby'
+gem 'sentry-rails'
 # gem 'spree_promo_users_codes', github: 'vinsol-spree-contrib/spree_promo_users_codes', branch: 'master'
 
 group :development, :test do

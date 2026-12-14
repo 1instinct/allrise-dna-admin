@@ -71,6 +71,7 @@ Spree::Core::Engine.add_routes do
     resources :content_assets, except: [:show]
 
     resources :contacts
+    resources :app_settings, only: [:index, :create, :destroy]
 
     resources :products, only: [] do
       resources :product_videos, except: :show do
@@ -83,6 +84,13 @@ Spree::Core::Engine.add_routes do
     resources :threads do
       member do
         get :conversation
+      end
+    end
+
+    resources :push_notifications, only: [:index] do
+      collection do
+        post :send_notification
+        post :notify_product
       end
     end
 
@@ -178,6 +186,12 @@ Spree::Core::Engine.add_routes do
       end
       resources :contacts
       resources :messages
+      resources :push_subscriptions, only: [:create, :destroy]
+      resources :app_settings, only: [] do
+        collection do
+          get :latest
+        end
+      end
       resources :threads
       resources :menu_items, only: [:index, :show] do
         member do
@@ -214,6 +228,116 @@ Spree::Core::Engine.add_routes do
   end
 end
 
+# Digital library (ownership, signed download links, free claims) and direct uploads.
+Spree::Core::Engine.add_routes do
+  namespace :api, defaults: { format: 'json' } do
+    namespace :v1 do
+      get 'library', to: 'library#index', as: :library
+      post 'library/claim', to: 'library#claim', as: :library_claim
+      post 'library/:ownership_id/links', to: 'library#links', as: :library_links
+      post 'uploads', to: 'uploads#create', as: :uploads
+    end
+  end
+end
+
+# Admin: the "Digital asset" tab on products and the ownership panel on users.
+Spree::Core::Engine.add_routes do
+  namespace :admin, path: Spree.admin_path do
+    resources :products, only: [] do
+      resources :digital_assets, except: :show do
+        member do
+          post :publish
+          post :retire
+          delete 'files/:attachment_id', action: :remove_file, as: :remove_file
+        end
+      end
+    end
+    resources :users, only: [] do
+      resources :digital_ownerships, only: :create do
+        member { post :revoke }
+      end
+    end
+  end
+end
+
+# Creators: applications, the creator portal API and the public digital summary of a product.
+Spree::Core::Engine.add_routes do
+  namespace :api, defaults: { format: 'json' } do
+    namespace :v1 do
+      resource :creator_application, only: %i[show create destroy]
+      get 'creator', to: 'creator#show', as: :creator
+      namespace :creator do
+        get 'sales', to: 'sales#index', as: :sales
+        get 'payouts', to: 'payouts#index', as: :payouts
+        resources :products, only: %i[index show create update destroy] do
+          member { post :submit }
+        end
+      end
+      get 'products/:slug/digital_summary', to: 'digital_summaries#show', as: :product_digital_summary
+    end
+  end
+
+  namespace :admin, path: Spree.admin_path do
+    resources :creator_applications, only: %i[index show] do
+      member do
+        post :approve
+        post :reject
+      end
+    end
+    resources :creator_accounts, only: %i[index edit update] do
+      member do
+        post :suspend
+        post :reinstate
+        post :revoke
+      end
+    end
+    resources :creator_reviews, only: %i[index show] do
+      member do
+        post :approve
+        post :request_changes
+        post :reject
+      end
+    end
+    resources :creator_earnings, only: :index do
+      post :void, on: :member
+    end
+    resources :creator_payouts, only: %i[index new create]
+  end
+end
+
+# Affiliate program: click tracking, order attribution, the affiliate's own API and the admin tab.
+Spree::Core::Engine.add_routes do
+  namespace :api, defaults: { format: 'json' } do
+    namespace :v1 do
+      post 'affiliate/clicks', to: 'affiliate_clicks#create', as: :affiliate_clicks
+      patch 'orders/current/affiliate', to: 'order_affiliates#update', as: :current_order_affiliate
+      resource :affiliate, only: %i[show create update], controller: 'affiliate' do
+        get :stats
+        get :commissions
+        get :payouts
+        get :code_available
+      end
+    end
+  end
+
+  # Not /admin/affiliates: the spree_reffiliate gem's admin pages live there, and its
+  # admin_affiliate_commissions route name is taken too.
+  namespace :admin, path: Spree.admin_path do
+    resources :affiliate_accounts, only: %i[index show update] do
+      member do
+        post :approve
+        post :reject
+        post :suspend
+        post :reinstate
+      end
+    end
+    resources :affiliate_commissions, only: :index, as: :affiliate_account_commissions do
+      member { post :void }
+    end
+    resources :affiliate_payouts, only: %i[index new create]
+  end
+end
+
 # AI backing tracks: the app's endpoints and the generator's webhook.
 Spree::Core::Engine.add_routes do
   namespace :api, defaults: { format: 'json' } do
@@ -233,6 +357,65 @@ Spree::Core::Engine.add_routes do
         end
       end
     end
+  end
+end
+
+# Customer chat and visitor tracking: the storefront widget's public API (Chat, Visitors).
+Spree::Core::Engine.add_routes do
+  namespace :api, defaults: { format: 'json' } do
+    namespace :v1 do
+      namespace :storefront do
+        post 'visits', to: 'visits#create', as: :visits
+        get 'chat', to: 'chat#show', as: :chat
+        get 'chat/messages', to: 'chat#messages', as: :chat_messages
+        post 'chat/messages', to: 'chat#create_message'
+        post 'chat/read', to: 'chat#read', as: :chat_read
+        get 'chat/resume', to: 'chat#resume', as: :chat_resume
+      end
+    end
+  end
+end
+
+# Menu builder: location tabs and one nested tree of items per location (Spree::Admin::MenusController).
+Spree::Core::Engine.add_routes do
+  namespace :admin, path: Spree.admin_path do
+    get 'menus', to: 'menus#index', as: :menus
+    post 'menus/locations', to: 'menus#create_location', as: :menus_locations
+    patch 'menus/locations/:id', to: 'menus#update_location', as: :menus_location
+    delete 'menus/locations/:id', to: 'menus#destroy_location', as: nil
+    scope 'menus/:location_id', constraints: { location_id: /\d+/ }, defaults: { format: :json } do
+      get 'tree', to: 'menus#tree', as: :menus_tree
+      patch 'tree', to: 'menus#move', as: nil
+      post 'items', to: 'menus#create_item', as: :menus_items
+      patch 'items/:id', to: 'menus#update_item', as: :menus_item
+      delete 'items/:id', to: 'menus#destroy_item', as: nil
+    end
+  end
+end
+
+# Customer inbox: conversations, the chat and the customer's context (Spree::Admin::InboxController).
+Spree::Core::Engine.add_routes do
+  namespace :admin, path: Spree.admin_path do
+    get 'inbox', to: 'inbox#index', as: :inbox
+    scope 'inbox', defaults: { format: :json } do
+      get 'summary', to: 'inbox#summary', as: :inbox_summary
+      get 'conversations', to: 'inbox#conversations', as: :inbox_conversations
+      get 'conversations/:id', to: 'inbox#show', as: :inbox_conversation
+      patch 'conversations/:id', to: 'inbox#update', as: nil
+      get 'conversations/:id/messages', to: 'inbox#messages', as: :inbox_conversation_messages
+      post 'conversations/:id/messages', to: 'inbox#reply', as: nil
+      post 'conversations/:id/read', to: 'inbox#read', as: :inbox_conversation_read
+    end
+  end
+end
+
+# Visitors: who is on the storefront now, their carts and visits (Spree::Admin::VisitorsController).
+Spree::Core::Engine.add_routes do
+  namespace :admin, path: Spree.admin_path do
+    get 'visitors', to: 'visitors#index', as: :visitors
+    get 'visitors/carts', to: 'visitors#carts', as: :visitor_carts
+    get 'visitors/:id', to: 'visitors#show', as: :visitor
+    post 'visitors/:id/conversation', to: 'visitors#conversation', as: :visitor_conversation
   end
 end
 
