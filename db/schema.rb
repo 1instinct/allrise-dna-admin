@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_12_10_000000) do
+ActiveRecord::Schema.define(version: 2026_12_14_000000) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
@@ -1612,6 +1612,19 @@ ActiveRecord::Schema.define(version: 2026_12_10_000000) do
     t.index ["taxon_id"], name: "index_spree_review_attributes_taxons_on_taxon_id"
   end
 
+  create_table "spree_review_point_awards", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.integer "product_id", null: false
+    t.bigint "review_id"
+    t.integer "points", default: 0, null: false
+    t.datetime "awarded_at", null: false
+    t.datetime "created_at", precision: 6, null: false
+    t.datetime "updated_at", precision: 6, null: false
+    t.index ["product_id"], name: "index_spree_review_point_awards_on_product_id"
+    t.index ["review_id"], name: "index_spree_review_point_awards_on_review_id"
+    t.index ["user_id", "product_id"], name: "index_spree_review_point_awards_unique", unique: true
+  end
+
   create_table "spree_review_requests", force: :cascade do |t|
     t.integer "order_id", null: false
     t.integer "user_id"
@@ -2336,6 +2349,9 @@ ActiveRecord::Schema.define(version: 2026_12_10_000000) do
   add_foreign_key "spree_products", "spree_users", column: "creator_id"
   add_foreign_key "spree_review_attributes_taxons", "spree_review_attributes", column: "review_attribute_id", on_delete: :cascade
   add_foreign_key "spree_review_attributes_taxons", "spree_taxons", column: "taxon_id", on_delete: :cascade
+  add_foreign_key "spree_review_point_awards", "spree_products", column: "product_id", on_delete: :cascade
+  add_foreign_key "spree_review_point_awards", "spree_reviews", column: "review_id", on_delete: :nullify
+  add_foreign_key "spree_review_point_awards", "spree_users", column: "user_id", on_delete: :cascade
   add_foreign_key "spree_review_requests", "spree_orders", column: "order_id"
   add_foreign_key "spree_review_requests", "spree_users", column: "user_id", on_delete: :nullify
   add_foreign_key "spree_review_votes", "spree_reviews", column: "review_id", on_delete: :cascade

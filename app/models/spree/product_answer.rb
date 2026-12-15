@@ -18,7 +18,8 @@ module Spree
     # Official answers first, then oldest first (the public order).
     scope :display_order, -> { order(official: :desc, published_at: :asc, id: :asc) }
 
-    after_commit -> { question&.refresh_answers_count! }, on: %i[create update destroy]
+    # Not when the question went too (its answers are destroyed with it, or with the product).
+    after_commit -> { question.refresh_answers_count! if question&.persisted? }, on: %i[create update destroy]
 
     def published?
       status == 'published'

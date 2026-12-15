@@ -4,11 +4,21 @@ Reason: <%= @report.reason %>
 Details: <%= @report.details.presence || '(none)' %>
 Reported by: <%= @reporter_handle ? "@#{@reporter_handle}" : "user without a handle" %>
 
+<% if @report.review? -%>
+Review #<%= @report.reportable_id %> at report time
+  Of: <%= @snapshot['product'] %>
+  Rating: <%= @snapshot['rating'] %> of 5
+  Name shown: <%= @snapshot['display_name'] %>
+  Title: <%= @snapshot['title'].presence || '(none)' %>
+  Review: <%= @snapshot['body'].presence || '(none)' %>
+  Photos: <%= @snapshot['photos'].to_i %>
+<% else -%>
 Profile at report time
   Handle: @<%= @snapshot['handle'] %>
   Name: <%= @snapshot['name'] %>
   Bio: <%= @snapshot['bio'] %>
   Website: <%= @snapshot['website'] %>
   Photo: <%= @snapshot['avatar'] ? 'yes' : 'no' %>
+<% end -%>
 
 Review it in the admin: <%= @admin_path %>

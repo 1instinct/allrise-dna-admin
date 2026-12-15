@@ -103,4 +103,44 @@ class Reviews::StatsPointsTest < ActiveSupport::TestCase
     Reviews::Votes.cast(review, helpful: false, user: voter)
     assert_equal [1, 1], [review.reload.helpful_count, review.unhelpful_count]
   end
+
+  test 'points: deleting a review and writing it again pays nothing more' do
+    user = create(:user)
+    first = review_from(user, rating: 5, photos: [reviews_photo])
+    assert_equal 100, user.reload.loyalty_points_balance
+    award = Spree::ReviewPointAward.find_by!(user_id: user.id, product_id: @product.id)
+    assert_equal [first.id, 100], [award.review_id, award.points]
+
+    first.destroy!
+    assert_nil award.reload.review_id, 'the award outlives the review'
+    again = reviews_submit(@product, user: user, rating: 4, photos: [reviews_photo]).review
+    assert_equal 'published', again.status
+    assert_equal 100, user.reload.loyalty_points_balance
+    assert_nil again.points_awarded_at
+    assert again.incentivized, 'the buyer was paid for reviewing this product'
+    assert_equal({ awarded: 0, pending: 0 }, Reviews::Presenter.new(base_url: 'https://example.com').own_review(again)[:points])
+  end
+
+  test 'points: a review written while points were off and approved after is paid and disclosed' do
+    reviews_enable!(auto_publish: false, points_per_review: 0)
+    user = create(:user)
+    review = review_from(user, rating: 3)
+    refute review.incentivized
+
+    reviews_enable!(points_per_review: 50)
+    Reviews::Moderation.publish!(review, by: media_admin)
+    assert_equal 50, user.reload.loyalty_points_balance
+    assert review.reload.incentivized, 'the page and the feed say it earned points'
+  end
+
+  test 'stats: a refresh locks the product before reading the aggregates' do
+    review_from(create(:user), rating: 4)
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] unless payload[:name] == 'SCHEMA' }
+    ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') { Reviews::RefreshStats.call(@product) }
+    lock = statements.index { |sql| sql.match?(/FROM "spree_products".*FOR UPDATE/m) }
+    first_read = statements.index { |sql| sql.include?('FROM "spree_reviews"') }
+    assert lock, 'takes a row lock on the product'
+    assert_operator lock, :<, first_read
+  end
 end

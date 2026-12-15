@@ -180,4 +180,114 @@ class Spree::Api::V1::ReviewsControllerTest < ActionDispatch::IntegrationTest
     post '/api/v1/reports', params: { target: { type: 'review', id: id }, reason: 'spam' }, headers: auth(create(:user))
     assert_response :not_found, 'no longer published'
   end
+
+  def wholesale_review
+    trade = reviews_wholesale_user
+    reviews_order(@product, user: trade)
+    review = reviews_submit(@product, user: trade, rating: 2, body: 'MOQ too high').review
+    assert_equal %w[published wholesale], [review.status, review.channel]
+    review
+  end
+
+  def report_review(id, headers:, reason: 'spam')
+    post '/api/v1/reports', params: { target: { type: 'review', id: id }, reason: reason }, headers: headers
+  end
+
+  test 'reports: a wholesale review is 404 to a retail account, reportable by a wholesale one' do
+    review = wholesale_review
+    report_review(review.id, headers: @headers)
+    assert_response :not_found
+    report_review(review.id, headers: auth(reviews_wholesale_user))
+    assert_response :created
+  end
+
+  test 'reports: one customer reporting again is refused and never adds up to a hold' do
+    post_review(rating: 1, body: 'Not for me')
+    id = json['review']['id']
+    reporter = create(:user)
+    report_review(id, headers: auth(reporter))
+    assert_response :created
+    2.times do
+      report_review(id, headers: auth(reporter), reason: 'other')
+      assert_response :unprocessable_entity
+    end
+    assert_equal 1, Spree::ContentReport.count
+
+    # Rows that got past the check (a race) still count once per reporter.
+    2.times { Spree::ContentReport.for_review(Spree::Review.find(id), reporter: reporter, reason: 'spam').save! }
+    Reviews::Reports.after_report(Spree::Review.find(id))
+    review = Spree::Review.find(id)
+    assert_equal ['published', 1], [review.status, review.reports_count], 'three rows, one reporter'
+  end
+
+  test 'reports: the moderation email describes the review' do
+    Profiles.config.moderation_email = 'moderation@example.com'
+    ActionMailer::Base.deliveries.clear
+    post_review(rating: 1, title: 'Bad seams', body: 'Fell apart')
+    report_review(json['review']['id'], headers: auth(create(:user)))
+    assert_response :created
+
+    mail = ActionMailer::Base.deliveries.last
+    assert_equal "New report ##{Spree::ContentReport.last.id}: review of Rib-Knit Wrap Top rated 1/5 (spam)", mail.subject
+    body = mail.body.encoded
+    assert_includes body, 'Fell apart'
+    assert_includes body, 'Bad seams'
+    refute_includes body, 'Handle:'
+  ensure
+    Profiles.reset_config!
+  end
+
+  test 'votes: a wholesale review is 404 to anonymous and retail voters' do
+    review = wholesale_review
+    post "/api/v1/reviews/#{review.id}/votes", params: { helpful: true }, headers: { 'X-Visitor-Id' => 'v-1' }
+    assert_response :not_found
+    post "/api/v1/reviews/#{review.id}/votes", params: { helpful: true }, headers: @headers
+    assert_response :not_found
+    post "/api/v1/reviews/#{review.id}/votes", params: { helpful: true }, headers: auth(reviews_wholesale_user)
+    assert_response :success
+    assert_equal 1, review.reload.helpful_count
+  end
+
+  test 'PATCH does not reach store reviews' do
+    store_review = reviews_submit(reviews_store, user: @user, rating: 4).review
+    patch "/api/v1/reviews/#{store_review.id}", params: { rating: 1, photos: [upload] }, headers: @headers
+    assert_response :not_found
+    assert_equal [4, false], [store_review.reload.rating, store_review.photos.attached?]
+  end
+
+  test 'PATCH replaces a photo on a review that has five, and purges the old file' do
+    post_review(rating: 5, photos: Array.new(5) { |i| upload("p#{i}.png") })
+    review = json['review']
+    removed = review['photos'].first['id']
+    blob = ActiveStorage::Attachment.find(removed).blob
+
+    patch "/api/v1/reviews/#{review['id']}", params: { remove_photo_ids: [removed], photos: [upload('new.png')] },
+                                             headers: @headers
+    assert_response :ok
+    assert_equal 5, json['review']['photos'].size
+    refute ActiveStorage::Blob.exists?(blob.id)
+  end
+
+  test 'PATCH keeps the fields it leaves out and refuses a fractional rating' do
+    post_review(rating: 4, title: 'Soft', body: 'Love the rib')
+    id = json['review']['id']
+    patch "/api/v1/reviews/#{id}", params: { rating: 5 }, headers: @headers, as: :json
+    assert_response :ok
+    assert_equal [5, 'Soft', 'Love the rib'], json['review'].values_at('rating', 'title', 'body')
+
+    patch "/api/v1/reviews/#{id}", params: { rating: 4.9 }, headers: @headers, as: :json
+    assert_response :unprocessable_entity
+    assert json['fields']['rating'].present?
+    assert_equal 5, Spree::Review.find(id).rating
+  end
+
+  test 'DELETE and POST again earns the points only once' do
+    post_review(rating: 5)
+    delete "/api/v1/reviews/#{json['review']['id']}", headers: @headers
+    assert_response :no_content
+    post_review(rating: 5)
+    assert_response :created
+    assert_equal({ 'awarded' => 0, 'pending' => 0 }, json['review']['points'])
+    assert_equal 50, @user.reload.loyalty_points_balance
+  end
 end

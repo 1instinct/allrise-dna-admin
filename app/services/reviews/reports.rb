@@ -1,8 +1,9 @@
 module Reviews
   # Customer reports on reviews (Spree::ContentReport with a review as reportable). The review's
-  # reports_count tracks its open reports; at Spree::ContentReport::REVIEW_HOLD_THRESHOLD a
-  # published review goes back to the moderation queue (held as "reported") until an admin
-  # publishes it again. Reports are about content, not ratings, so this applies equally to every
+  # reports_count tracks how many different customers have an open report on it, so one customer
+  # filing again doesn't add up; at Spree::ContentReport::REVIEW_HOLD_THRESHOLD a published
+  # review goes back to the moderation queue (held as "reported") until an admin publishes it
+  # again. Reports are about content, not ratings, so this applies equally to every
   # star level.
   module Reports
     module_function
@@ -15,7 +16,9 @@ module Reviews
     end
 
     def refresh_count(review)
-      count = Spree::ContentReport.about_review(review).where(status: 'open').count
+      # Reports whose reporter account is gone count once each.
+      count = Spree::ContentReport.about_review(review).where(status: 'open').
+              distinct.count(Arel.sql('COALESCE(reporter_id, -id)'))
       review.update_columns(reports_count: count, updated_at: Time.current)
       count
     end
