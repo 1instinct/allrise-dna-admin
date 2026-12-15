@@ -78,6 +78,20 @@ class StoreMailerFrameTest < ActionMailer::TestCase
     end
   end
 
+  test 'in dark mode the button text colour outranks the card link colour' do
+    theme = EmailTheme::DEFAULTS.merge(link_dark: '#a1a1a1', button_text_dark: '#0b0b0b', button_bg_dark: '#a2a2a2')
+    EmailTheme.stub(:current, theme) do
+      body = html(ReviewRequestMailer.request_review(@request, 'tok'))
+      dark = body[/@media \(prefers-color-scheme: dark\) \{(.*?)\n      \}/m, 1]
+      link_rule = dark[/^\s*(.*?)\s*\{[^}]*#a1a1a1/, 1]
+      button_rule = dark[/^\s*(.*?)\s*\{[^}]*color: #0b0b0b/, 1]
+      assert_equal '.em-card a', link_rule
+      selectors = button_rule.split(',').map(&:strip)
+      assert_includes selectors, '.em-card a.em-button', 'more specific than .em-card a, so the button text wins'
+      assert_includes selectors, '.em-card .em-button', 'for a button cell too'
+    end
+  end
+
   test 'missing theme keys fall back to the defaults' do
     Dir.mktmpdir do |dir|
       path = Pathname(dir).join('email_theme.yml')

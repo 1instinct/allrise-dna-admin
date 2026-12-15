@@ -4,13 +4,19 @@ module Reviews
   # listings can show and sort by them without a join. A few aggregate queries per call.
   #
   # updated_at moves with the copied columns, so cached storefront product JSON is refreshed.
+  #
+  # Refreshes of one product (or store) run one at a time: each takes a row lock on it before
+  # reading the aggregates, so a slower refresh can't write totals older than a newer one's.
   module RefreshStats
     module_function
 
     def call(reviewable, now: Time.current)
-      stats = Spree::ReviewStat::SCOPES.index_with { |scope| refresh_scope(reviewable, scope) }
-      copy_to_product(reviewable, stats, now) if reviewable.is_a?(Spree::Product)
-      stats
+      reviewable.class.transaction do
+        reviewable.class.unscoped.where(id: reviewable.id).lock.pluck(:id)
+        stats = Spree::ReviewStat::SCOPES.index_with { |scope| refresh_scope(reviewable, scope) }
+        copy_to_product(reviewable, stats, now) if reviewable.is_a?(Spree::Product)
+        stats
+      end
     end
 
     def refresh_scope(reviewable, scope)
@@ -45,9 +51,10 @@ module Reviews
       end
     end
 
-    # Two requests refreshing the same new product race on the unique index; the loser reloads.
+    # Another writer (an AI summary) can create the same new row; the loser reloads. The savepoint
+    # keeps the surrounding transaction usable after the unique violation.
     def save_stat(stat)
-      stat.save!
+      Spree::ReviewStat.transaction(requires_new: true) { stat.save! }
       stat
     rescue ActiveRecord::RecordNotUnique
       existing = Spree::ReviewStat.for(stat.reviewable, stat.scope)

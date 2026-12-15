@@ -136,12 +136,11 @@ module Reviews
 
     def points(review, settings)
       awarded = review.loyalty_points_credit_transactions.sum(:loyalty_points)
-      pending = if review.points_awarded_at.nil? && Reviews::AwardPoints.offered?(review.user, review.reviewable, settings: settings) &&
-                   %w[pending published].include?(review.status)
-                  Reviews::AwardPoints.points_for(review, settings)
-                else
-                  0
-                end
+      # Nothing more is due once this review, or an earlier deleted one of the product, was paid.
+      due = review.points_awarded_at.nil? && %w[pending published].include?(review.status) &&
+            Reviews::AwardPoints.offered?(review.user, review.reviewable, settings: settings) &&
+            !Reviews::AwardPoints.awarded?(review.user, review.reviewable)
+      pending = due ? Reviews::AwardPoints.points_for(review, settings) : 0
       { awarded: awarded, pending: pending }
     end
 

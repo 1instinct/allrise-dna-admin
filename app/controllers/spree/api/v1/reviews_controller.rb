@@ -55,10 +55,12 @@ module Spree
                                 fields: { photos: ["can't be more than #{Spree::Review::MAX_PHOTOS}"] })
           end
 
+          # Submit drops the removed photos with the save; their files go once it succeeded.
+          removed_blobs = @review.photos_attachments.where(id: removals).map(&:blob)
           result = Reviews::Submit.call(reviewable: @review.reviewable, user: submitting_user,
                                         review_request: @review_request, params: review_params,
-                                        ip: request.remote_ip, source: @review.source)
-          purge_photos(@review, removals) if result.success? && removals.any?
+                                        remove_photo_ids: removals, ip: request.remote_ip, source: @review.source)
+          purge_blobs(removed_blobs.reject { |blob| blob.attachments.exists? }) if result.success?
           complete_review_request if result.success?
           render_result(result, created_status: :ok)
         end
@@ -76,9 +78,10 @@ module Spree
 
         def votes
           review = Spree::Review.published.find_by(id: params[:id])
-          return render_not_found unless review
-
           voter = viewer if bearer_token.present?
+          # A wholesale review is 404 to anyone who can't read it, as on the listing endpoints.
+          return render_not_found unless review && Reviews::Channel.visible_to?(review, voter)
+
           if voter && review.user_id == voter.id
             return render_error("You can't vote on your own review", :unprocessable_entity)
           end
@@ -111,12 +114,15 @@ module Spree
           id.to_s.match?(/\A\d+\z/) ? scope.find_by(id: id) : nil
         end
 
+        # PATCH edits product reviews only: store reviews go through StoreReviewsController, with its
+        # own switch and no photos. DELETE takes either.
         def load_own_review
+          scope = action_name == 'update' ? Spree::Review.for_products : Spree::Review.all
           @review = if review_link?
-                      Spree::Review.where(id: params[:id]).
+                      scope.where(id: params[:id]).
                         where('review_request_id = ? OR order_id = ?', @review_request.id, @review_request.order_id).first
                     else
-                      Spree::Review.find_by(id: params[:id], user_id: current_api_user.id)
+                      scope.find_by(id: params[:id], user_id: current_api_user.id)
                     end
           render_not_found unless @review
         end
@@ -179,14 +185,6 @@ module Spree
 
           render json: { review: presenter.own_review(result.review.reload) },
                  status: result.created ? created_status : :ok
-        end
-
-        def purge_photos(review, ids)
-          attachments = review.photos.where(id: ids).to_a
-          blobs = attachments.map(&:blob)
-          attachments.each(&:delete)
-          Reviews::RefreshStats.call(review.reviewable) if review.reload.published?
-          purge_blobs(blobs)
         end
 
         # Inline: there is no persistent job queue, and a storage failure shouldn't fail the request.

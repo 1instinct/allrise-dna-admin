@@ -2,11 +2,13 @@ module Spree
   module Api
     module V1
       # POST /api/v1/reports { target: { type: "profile", handle }, reason, details }. Bearer required.
-      # POST /api/v1/reports { target: { type: "review", id }, reason, details }: a published product
-      # review; three open reports send it back to moderation (Reviews::Reports).
+      # POST /api/v1/reports { target: { type: "review", id }, reason, details }: a published review
+      # the reporter can read (a wholesale one only by a wholesale account); open reports from three
+      # different customers send it back to moderation (Reviews::Reports).
       #
       # 201 { id }; 404 unknown, hidden or blocked-either-way target; 422 { error, fields } for an
-      # unknown type or reason, details > 500 or reporting yourself; 429 after 20 reports in 24 h.
+      # unknown type or reason, details > 500, reporting yourself or reporting a review twice;
+      # 429 after 20 reports in 24 h.
       # Emails the moderation inbox (MODERATION_EMAIL) when one is configured, inline so a dyno
       # restart can't lose it. A mail failure never fails the report; it stays in the admin.
       class ReportsController < Spree::Api::BaseController
@@ -51,9 +53,13 @@ module Spree
 
         def create_review_report(target)
           review = Spree::Review.published.find_by(id: target[:id])
-          return render_not_found unless review
+          return render_not_found unless review && Reviews::Channel.visible_to?(review, current_api_user)
           if review.user_id.present? && review.user_id == current_api_user.id
             return render_error("You can't report your own review", :unprocessable_entity, fields: { target: ["can't be yours"] })
+          end
+          if Spree::ContentReport.about_review(review).where(status: 'open', reporter_id: current_api_user.id).exists?
+            return render_error("You've already reported this review", :unprocessable_entity,
+                                fields: { target: ['already reported'] })
           end
 
           report = Spree::ContentReport.for_review(review, reporter: current_api_user, reason: params[:reason],

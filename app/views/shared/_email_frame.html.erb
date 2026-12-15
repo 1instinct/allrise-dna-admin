@@ -43,7 +43,8 @@
         .em-muted, .em-muted a { color: <%= t[:muted_dark] %> !important; }
         .em-rule { border-color: <%= t[:rule_dark] %> !important; }
         .em-link { color: <%= t[:accent_dark] %> !important; }
-        .em-button { background-color: <%= t[:button_bg_dark] %> !important; color: <%= t[:button_text_dark] %> !important; }
+        <%# Outranks .em-card a above (both !important), so button text keeps button_text_dark. %>
+        .em-button, .em-card .em-button, .em-card a.em-button { background-color: <%= t[:button_bg_dark] %> !important; color: <%= t[:button_text_dark] %> !important; }
         .em-foot, .em-foot a, .em-foot span { color: <%= t[:footer_dark] %> !important; }
       }
       [data-ogsc] .em-card { background-color: <%= t[:card_bg_dark] %> !important; }

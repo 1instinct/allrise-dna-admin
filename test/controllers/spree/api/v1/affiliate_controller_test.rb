@@ -211,7 +211,7 @@ class Spree::Api::V1::AffiliateControllerTest < ActionDispatch::IntegrationTest
     order = complete_order!(cart_order(email: 'secret.buyer@example.com'))
     order.update_columns(number: 'R555512345')
     create(:affiliate_commission, affiliate_account: account, order: order, base_amount: 50, amount: 5,
-                                  approvable_at: Time.zone.parse('2026-12-14 10:00'))
+                                  approvable_at: 1.week.from_now)
     get '/api/v1/affiliate/commissions', headers: @headers
     assert_response :success
     assert_equal 1, json['page']

@@ -155,4 +155,106 @@ class Reviews::SubmitTest < ActiveSupport::TestCase
     assert_equal 'published', review.status
     refute review.incentivized, 'store reviews earn no points'
   end
+
+  test 'a held edit stays with a person: a second edit of a rejected or reported review does not publish it' do
+    user = buyer
+    review = reviews_submit(@product, user: user, rating: 4, body: 'Fine').review
+    Reviews::Moderation.reject!(review, reason: 'off_topic', by: media_admin)
+    reviews_submit(@product, user: user, rating: 4, body: 'Fine, edited')
+    edited = reviews_submit(@product, user: user, rating: 4, body: 'Fine, edited again').review
+    assert_equal %w[pending manual], [edited.status, edited.moderation_reason]
+
+    other = buyer
+    reported = reviews_submit(@product, user: other, rating: 2, body: 'Meh').review
+    Reviews::Moderation.hold!(reported, 'reported')
+    edited = reviews_submit(@product, user: other, rating: 2, body: 'Meh, edited').review
+    assert_equal %w[pending reported], [edited.status, edited.moderation_reason]
+    assert_equal 0, @product.reload.reviews_count
+
+    Reviews::Moderation.publish!(edited, by: media_admin)
+    assert_equal 'published', reviews_submit(@product, user: other, rating: 3, body: 'Better').review.status,
+                 'once staff publish it, edits are moderated as usual'
+  end
+
+  test 'an edit changes only the fields it sends; an explicit blank clears optional text' do
+    user = buyer
+    review = reviews_submit(@product, user: user, rating: 4, title: 'Soft', body: 'Love the rib').review
+    assert reviews_submit(@product, user: user, rating: 2).success?
+    assert_equal [2, 'Soft', 'Love the rib'], review.reload.values_at(:rating, :title, :body)
+
+    assert reviews_submit(@product, user: user, body: 'Pilled').success?, 'a body-only edit keeps the rating'
+    assert_equal [2, 'Soft', 'Pilled'], review.reload.values_at(:rating, :title, :body)
+
+    assert reviews_submit(@product, user: user, title: '').success?
+    assert_equal [2, nil, 'Pilled'], review.reload.values_at(:rating, :title, :body)
+
+    refute reviews_submit(@product, user: user, rating: '').success?, 'the rating can not be cleared'
+    assert_equal 2, review.reload.rating
+  end
+
+  test 'fractional ratings are refused, not truncated' do
+    create(:review_attribute, :fit)
+    user = buyer
+    [4.9, '4.9'].each do |rating|
+      result = reviews_submit(@product, user: user, rating: rating)
+      refute result.success?, rating.inspect
+      assert result.review.errors[:rating].any?
+    end
+    refute Spree::Review.exists?
+
+    result = reviews_submit(@product, user: user, rating: 4, attribute_ratings: { 'fit' => 2.8 })
+    refute result.success?
+    assert result.review.errors[:attribute_ratings].any?
+    assert reviews_submit(@product, user: user, rating: '4', attribute_ratings: { 'fit' => '3' }).success?
+    assert_equal [4, { 'fit' => 3 }], Spree::Review.last.values_at(:rating, :attribute_ratings)
+  end
+
+  test "an edit keeps the review's channel, including an admin's change" do
+    user = buyer
+    review = reviews_submit(@product, user: user, rating: 4).review
+    Reviews::Moderation.change_channel!(review, channel: 'wholesale', by: media_admin)
+    edited = reviews_submit(@product, user: user, rating: 5, body: 'Edited').review
+    assert_equal 'wholesale', edited.reload.channel
+  end
+
+  test 'replacing a photo on a review that has five keeps it at five; a refused edit keeps the photos' do
+    reviews_enable!(photos_require_approval: false)
+    user = buyer
+    review = reviews_submit(@product, user: user, rating: 5, photos: Array.new(5) { |i| reviews_photo("p#{i}.png") }).review
+    ids = review.reload.photos.map(&:id)
+
+    result = Reviews::Submit.call(reviewable: @product, user: user, params: { photos: [reviews_photo('new.png')] },
+                                  remove_photo_ids: [ids.first])
+    assert result.success?, result.review.errors.full_messages.inspect
+    assert_equal 5, review.reload.photos.count
+    refute_includes review.photos.map(&:id), ids.first
+
+    kept = review.photos.map(&:id)
+    result = Reviews::Submit.call(reviewable: @product, user: user, params: { rating: 9 }, remove_photo_ids: [kept.last])
+    refute result.success?
+    assert_equal kept.sort, review.reload.photos.map(&:id).sort
+  end
+
+  test 'adding a photo to a review with three counts four, not the existing ones twice' do
+    reviews_enable!(photos_require_approval: false)
+    user = buyer
+    review = reviews_submit(@product, user: user, rating: 5, photos: Array.new(3) { |i| reviews_photo("p#{i}.png") }).review
+    result = reviews_submit(@product, user: user, body: 'More', photos: [reviews_photo('d.png')])
+    assert result.success?, result.review.errors.full_messages.inspect
+    assert_equal 4, review.reload.photos.count
+  end
+
+  test "the email link's order must qualify for a store review: a canceled order can't" do
+    store = media_store
+    order = reviews_order(@product, user: create(:user))
+    request = Spree::ReviewRequest.create!(order: order, email: order.email, status: 'sent', send_after: Time.current)
+    order.update_columns(state: 'canceled')
+    error = assert_raises(Reviews::Error) { reviews_submit(store, review_request: request, rating: 5) }
+    assert_equal :not_eligible, error.code
+
+    unshipped = reviews_order(@product, shipped: false)
+    request = Spree::ReviewRequest.create!(order: unshipped, email: unshipped.email, status: 'sent', send_after: Time.current)
+    assert_raises(Reviews::Error) { reviews_submit(store, review_request: request, rating: 5) }
+    refute Spree::Review.exists?
+  end
 end

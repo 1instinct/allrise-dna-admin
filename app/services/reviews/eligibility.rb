@@ -51,6 +51,14 @@ module Reviews
       shipped_line_items.where(spree_orders: { user_id: user.id }).order('spree_orders.completed_at DESC').first&.order
     end
 
+    # Whether this order may back a store review: the same rule as product reviews (completed, not
+    # canceled, something on it shipped, not an admin's).
+    def shipped_order?(order)
+      return false if order.nil? || order.user&.admin?
+
+      shipped_line_items.where(spree_orders: { id: order.id }).exists?
+    end
+
     def shipped_line_items
       Spree::LineItem.joins(:order, inventory_units: :shipment).
         where(spree_orders: { state: 'complete' }).

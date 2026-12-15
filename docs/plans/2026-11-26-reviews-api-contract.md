@@ -5,7 +5,7 @@
 
 ## Auth and scope
 
-- Every request sends `X-Spree-Token` (the storefront key), as all dna-frontend calls do.
+- No storefront key is needed: every endpoint here skips Spree's API key check. dna-frontend keeps that key server-side (`SPREE_ACCESS_TOKEN`), so browser calls send no `X-Spree-Token`; the M7 service endpoints take the admin service key in it instead.
 - `scope` = `retail` (default) · `all` · `wholesale`.
   - `all` and `wholesale` require `Authorization: Bearer <user token>` for a user with the `wholesale` or `admin` role. Otherwise the response is **403** `{ "error": "Wholesale reviews are only available to wholesale accounts" }`.
   - The `X-Spree-Token` key never counts as a wholesale viewer, whoever owns it.
@@ -137,7 +137,8 @@ This is the public review shape (see M1) plus these fields:
   - `published`: "Your review is live."
   - `pending`: "Thanks! We're checking it before it goes live."
   - `rejected` or `hidden`: "This review isn't shown on the site."
-- `points.awarded` is what was already paid for this review. `points.pending` is what it will earn once published: 50, plus 50 with photos (from settings), or 0 when nothing more is due.
+- `points.awarded` is what was already paid for this review. `points.pending` is what it will earn once published: 50, plus 50 with photos (from settings), or 0 when nothing more is due. Points are paid once per customer and product, so a review written again after deleting one that was paid has `pending: 0`.
+- `incentivized` is `true` when the review earned points, or was written while points were offered.
 - `published_at` is `null` until the review is published.
 
 ## GET `/api/v1/products/:product_id/review_form`
@@ -189,9 +190,9 @@ Products the customer has received, newest purchase first, one entry per product
 |---|---|
 | `product_id` | slug or id, required |
 | `line_item_id` | optional; which purchase this review is for |
-| `rating` | 1–5, required |
+| `rating` | a whole number 1–5, required; `4.9` is refused (**422** `fields.rating`), never rounded |
 | `title`, `body`, `display_name` | optional |
-| `attribute_ratings[fit]` | 1–5 per question key |
+| `attribute_ratings[fit]` | a whole number 1–5 per question key |
 | `photos[]` | files, up to 5 |
 
 - Responses:
@@ -201,31 +202,32 @@ Products the customer has received, newest purchase first, one entry per product
   - **422** `{ error, fields }`, for example `fields.photos`, `fields.rating`, or `fields.attribute_ratings` for an unknown question.
   - **429** after 10 reviews in an hour.
   - **503** `code: not_enabled` while reviews are switched off in admin.
-- An edit goes back through moderation. A previously rejected or hidden review always waits for a person.
+- An edit goes back through moderation. A review an admin rejected or hid, one waiting for a person, or one held after reports always waits for a person again, however many times it is edited, until staff publish it.
+- An edit changes only the fields it sends. A field left out keeps its value; an empty `title` or `body` clears it. The review's `channel` stays as it was.
 
 ## PATCH `/api/v1/reviews/:id`
 
-Takes the same fields as POST, minus `product_id` and `line_item_id`, plus `remove_photo_ids[]` (attachment ids from `photos[].id`). Photos sent in `photos[]` are added to the existing ones, and the total must stay at 5 or fewer.
-- Only the review's own customer can edit it. Any other id returns **404**.
+Takes the same fields as POST, minus `product_id` and `line_item_id`, plus `remove_photo_ids[]` (attachment ids from `photos[].id`). Photos sent in `photos[]` are added to the existing ones, and the total after removals must stay at 5 or fewer, so one request can replace a photo on a review that has 5. Removed photos are only deleted when the edit succeeds.
+- Only the review's own customer can edit it. Any other id returns **404**, and so does a store review's id (edit those with `PATCH /api/v1/store_reviews/:id`).
 - Success returns **200** `{ "review": own review }`.
 
 ## DELETE `/api/v1/reviews/:id`
 
-**204**. Removes the customer's own review and its photos, and updates the stats. Points already earned stay.
+**204**. Removes the customer's own review and its photos, and updates the stats. Points already earned stay, and writing the product's review again doesn't earn them a second time.
 
 ## POST `/api/v1/reviews/:id/votes` `{ "helpful": true | false }`
 
 - Signed in: the vote is counted per account. Anonymous: send an `X-Visitor-Id` header, a random id the storefront keeps in localStorage; without it the response is **422**.
 - Response: **200** `{ "helpful_count": 25, "unhelpful_count": 1, "your_vote": true }`.
-- The review must be published, otherwise **404**. Customers can't vote on their own review (**422**).
+- The review must be published and readable by the voter, otherwise **404**: a wholesale review needs a wholesale or admin Bearer. Customers can't vote on their own review (**422**).
 - Rate limit: 60 votes an hour per account; **429** after that.
 
 ## POST `/api/v1/reports` (existing endpoint)
 
 Body: `{ "target": { "type": "review", "id": 77 }, "reason": "spam", "details": "…" }`. Bearer required.
 - `reason` is one of `spam harassment hate sexual violence impersonation self_harm other`.
-- Response: **201** `{ id }`. **404** for an unknown or unpublished review. **422** for reporting your own review.
-- Three open reports send a review back to moderation (`pending`). It reappears only if an admin publishes it again.
+- Response: **201** `{ id }`. **404** for an unknown or unpublished review, or a wholesale review the reporter can't read. **422** for reporting your own review, or a review you already have an open report on.
+- Open reports from three different customers send a review back to moderation (`pending`). It reappears only if an admin publishes it again.
 
 ---
 
@@ -272,7 +274,7 @@ The "How's your order?" email links to the storefront page `/review/[token]`. Th
 }
 ```
 
-- No auth beyond `X-Spree-Token`.
+- No auth: the token in the URL is the credential.
 - The first successful GET sets the request's `opened_at`. Later GETs don't change it.
 - `items` holds the order's shipped products, one entry per product. `existing_review` uses the "own review" shape (M2) or is `null`.
 - `display_name` is the default name for new reviews, for example "Maya R.".
@@ -352,7 +354,7 @@ Takes a **Bearer** or an **`X-Review-Token`**. JSON body: `{ rating, title?, bod
 - **201** on create and **200** on update, with `{ "review": <own review> }`. That is the same wrapper as `POST /api/v1/reviews`.
 - **With a Bearer:** one store review per account. A second POST gets **409** `{ "code": "already_reviewed", "review_id": 12 }`. Use PATCH instead.
 - **With `X-Review-Token`:** the review is tied to that order (`source: "email"`), and one is allowed per order. A second POST gets the same **409**. An invalid link gets **404** `invalid_token`, as in M4.
-- **No shipped order:** **403** `not_eligible`.
+- **No shipped order:** **403** `not_eligible`. With `X-Review-Token` the link's own order must qualify: completed, not canceled, with something shipped.
 - Moderation, rate limits and the completed-request rule match product reviews. A store review alone doesn't complete a request; only product reviews count toward that.
 
 ---

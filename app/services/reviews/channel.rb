@@ -24,6 +24,15 @@ module Reviews
       user.present? && (wholesale_user?(user) || user.has_spree_role?('admin'))
     end
 
+    # Whether this viewer may read (and so vote on or report) this review: retail reviews are
+    # public; wholesale product reviews need a wholesale viewer; wholesale store reviews are never
+    # listed, so nobody reaches them through the storefront.
+    def visible_to?(review, viewer)
+      return true unless review.wholesale?
+
+      review.reviewable_type == Spree::Product.name && wholesale_viewer?(viewer)
+    end
+
     # The review scope a request may read: the asked-for one when allowed, else retail.
     def allowed_scope(requested, viewer)
       scope = requested.to_s
