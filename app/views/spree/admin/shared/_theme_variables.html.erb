@@ -85,12 +85,17 @@
 
 <script>
   (function() {
+    // Colour mode: the choice made with the header's toggle (saved in this browser by
+    // color_mode_toggle.js) wins over Configuration > Theme's default for everyone.
+    // Runs before the page draws, so it never flashes the other mode.
+    var root = document.documentElement;
     var mode = '<%= theme.color_mode %>';
-    if (mode === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
-    } else if (mode === 'light') {
-      document.documentElement.setAttribute('data-theme', 'light');
-    }
+    try {
+      var saved = window.localStorage.getItem('dnaAdminColorMode');
+      if (saved === 'system' || saved === 'light' || saved === 'dark') mode = saved;
+    } catch (e) {}
+    if (mode === 'dark' || mode === 'light') root.setAttribute('data-theme', mode);
+    root.setAttribute('data-color-mode', mode === 'dark' || mode === 'light' ? mode : 'system');
     <% unless theme.enable_animations %>
       document.documentElement.setAttribute('data-reduce-motion', '');
     <% end %>

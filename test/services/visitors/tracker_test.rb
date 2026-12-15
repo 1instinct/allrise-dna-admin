@@ -138,4 +138,65 @@ class Visitors::TrackerTest < ActiveSupport::TestCase
     Rails.application.load_tasks unless Rake::Task.task_defined?('visitors:prune')
     assert_output(/visitors:prune deleted 1 page view/) { Rake::Task['visitors:prune'].execute }
   end
+
+  # --- surfaces (web, site, app) -----------------------------------------------------------------
+
+  test 'surface_for returns web, site or app and treats anything else as web' do
+    assert_equal 'app', Visitors::Tracker.surface_for('app')
+    assert_equal 'site', Visitors::Tracker.surface_for(' Site ')
+    assert_equal 'web', Visitors::Tracker.surface_for('web')
+    [nil, '', '  ', 'kiosk', 'staff', 5, %w[app], { 'a' => 1 }].each do |value|
+      assert_equal 'web', Visitors::Tracker.surface_for(value), value.inspect
+    end
+  end
+
+  test 'a ping without a surface is a web session' do
+    session = @tracker.ping(url: '/a')
+    assert_equal 'web', session.surface
+    assert_nil session.user_id
+    assert_nil session.platform
+    assert_nil session.app_version
+    assert_equal 'web', @tracker.ping(url: '/b', surface: 'bogus').surface
+  end
+
+  test 'the same contact gets a separate live session per surface' do
+    web = @tracker.ping(url: '/a')
+    app = @tracker.ping(url: 'app:///Home', surface: 'app', platform: 'ios', app_version: '2.3.1')
+    site = @tracker.ping(url: '/campaign', surface: 'site')
+
+    assert_equal 3, [web, app, site].map(&:id).uniq.size
+    assert_equal %w[web app site], [web, app, site].map(&:surface)
+    assert_equal ['ios', '2.3.1'], [app.platform, app.app_version]
+
+    travel 1.minute do
+      assert_equal web, @tracker.ping(url: '/a')
+      assert_equal app, @tracker.ping(url: 'app:///Home', surface: 'app')
+      assert_equal site, @tracker.ping(url: '/campaign', surface: 'site')
+    end
+    assert_equal 3, @contact.visitor_sessions.count
+  end
+
+  test 'a legacy session with no surface is the live web session' do
+    legacy = @tracker.ping(url: '/a')
+    legacy.update_columns(surface: nil)
+
+    assert_equal legacy, @tracker.ping(url: '/b')
+    assert_equal legacy, @tracker.live_session('web')
+    assert_nil @tracker.live_session('app')
+  end
+
+  test 'a ping writes the signed-in user, and a later anonymous ping keeps it' do
+    user = create(:user)
+    session = @tracker.ping(url: '/a', user: user, surface: 'app')
+    assert_equal user.id, session.user_id
+    assert_equal user, session.user
+
+    assert_equal user.id, @tracker.ping(url: '/b', surface: 'app').user_id
+  end
+
+  test 'platform and app_version are clamped like the other strings' do
+    session = @tracker.ping(url: '/a', surface: 'app', platform: 'p' * 40, app_version: "  #{'9' * 50}\u0000 ")
+    assert_equal 16, session.platform.length
+    assert_equal 32, session.app_version.length
+  end
 end

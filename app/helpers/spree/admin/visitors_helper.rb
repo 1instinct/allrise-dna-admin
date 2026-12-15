@@ -32,6 +32,39 @@ module Spree
         utm.values_at(:source, :medium, :campaign).map(&:presence).compact.join(' / ')
       end
 
+      SURFACE_LABELS = { 'web' => 'Web', 'site' => 'Site', 'app' => 'App' }.freeze
+      PLATFORM_LABELS = { 'ios' => 'iOS', 'android' => 'Android' }.freeze
+
+      # "Web", "Site" or "App · iOS 2.3.1" as a badge (the theme's own badge classes); session is the
+      # adapter's hash or a carts row, anything without a surface reads as Web.
+      def visitor_surface_badge(session)
+        surface = SURFACE_LABELS.key?(session[:surface].to_s) ? session[:surface].to_s : 'web'
+        label = SURFACE_LABELS[surface]
+        if surface == 'app'
+          detail = [PLATFORM_LABELS[session[:platform].to_s.downcase] || session[:platform].presence, session[:app_version].presence].compact.join(' ')
+          label = "#{label} · #{detail}" if detail.present?
+        end
+        content_tag(:span, label, class: "badge #{surface == 'app' ? 'badge-info' : 'badge-light'} visitors__surface")
+      end
+
+      # The signed-in person, linked to their account; nil without one.
+      def visitor_user_link(session)
+        user = session[:user]
+        return unless user
+
+        link_to [user[:name].presence, user[:email]].compact.first, spree.edit_admin_user_path(user[:id]), class: 'font-weight-bold'
+      end
+
+      # The experiments column exists only where spree_experiments is installed.
+      def visitors_experiments?
+        defined?(Spree::Assignment) ? true : false
+      end
+
+      # "Pledged 25.00 USD · Campaign" for a pledge hash.
+      def visitor_pledge_text(pledge)
+        "#{pledge[:status].to_s.humanize.presence || 'Pledge'} #{pledge[:amount]} #{pledge[:currency]} · #{pledge[:campaign]}"
+      end
+
       def visitor_online_dot(online)
         content_tag(:span, '', class: "visitors__dot#{' is-online' if online}", 'aria-hidden': 'true') +
           content_tag(:span, online ? 'Online' : 'Offline', class: 'sr-only')

@@ -47,6 +47,49 @@
       </div>
     </div>
 
+    <div class="card mt-3" id="visitor-identity">
+      <div class="card-header"><h2 class="h6 mb-0">Identity</h2></div>
+      <div class="card-body">
+        <dl class="visitors__facts mb-0">
+          <dt>Surface</dt>
+          <dd><%= visitor_surface_badge(@session) %></dd>
+          <dt>Visitor id</dt>
+          <dd><code><%= @session[:visitor_id].to_s.first(8).presence || '—' %></code></dd>
+          <dt>Contact</dt>
+          <dd>
+            <% if @session.dig(:contact, :id) %><%= link_to visitor_label(@session), spree.admin_contact_path(@session.dig(:contact, :id)) %><% else %>—<% end %>
+          </dd>
+          <dt>User</dt>
+          <dd><%= visitor_user_link(@session) || content_tag(:span, 'Not signed in', class: 'text-muted') %></dd>
+          <% if visitors_experiments? %>
+            <dt>Experiments</dt>
+            <dd>
+              <% if @session[:experiments].present? %>
+                <% @session[:experiments].each do |chip| %><span class="badge badge-light mr-1"><%= chip[:key] %>: <%= chip[:variant] %></span><% end %>
+              <% else %>
+                <span class="text-muted">None</span>
+              <% end %>
+            </dd>
+          <% end %>
+        </dl>
+        <% if @session[:user] %>
+          <h3 class="h6 mt-3">Other sessions, last 30 days</h3>
+          <% if @other_sessions.empty? %>
+            <p class="text-muted small mb-0">None.</p>
+          <% else %>
+            <ul class="list-unstyled small mb-0">
+              <% @other_sessions.each do |other| %>
+                <li>
+                  <%= visitor_surface_badge(other) %>
+                  <%= link_to visitor_time(Chat::Presenter.time(other.last_seen_at)), spree.admin_visitor_path(other.id) %>
+                </li>
+              <% end %>
+            </ul>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+
     <div class="card mt-3">
       <div class="card-header"><h2 class="h6 mb-0">Cart</h2></div>
       <div class="card-body">
@@ -63,6 +106,24 @@
             <%= link_to @cart[:order_number], spree.cart_admin_order_path(@cart[:order_number]) %></p>
         <% else %>
           <p class="text-muted mb-0">Nothing in the cart.</p>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="card mt-3" id="visitor-pledges">
+      <div class="card-header"><h2 class="h6 mb-0">Pledges</h2></div>
+      <div class="card-body">
+        <% if @pledges.empty? %>
+          <p class="text-muted mb-0">No pledges.</p>
+        <% else %>
+          <ul class="list-unstyled mb-0">
+            <% @pledges.each do |pledge| %>
+              <li>
+                <%= visitor_pledge_text(pledge) %>
+                <% if pledge[:order_number] %> · <%= link_to pledge[:order_number], spree.edit_admin_order_path(pledge[:order_number]) %><% end %>
+              </li>
+            <% end %>
+          </ul>
         <% end %>
       </div>
     </div>

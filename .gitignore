@@ -94,3 +94,4 @@ docker-compose.yml.local
 .anima/
 # Python bytecode (lib/user_tracks)
 __pycache__/
+.playwright-mcp/

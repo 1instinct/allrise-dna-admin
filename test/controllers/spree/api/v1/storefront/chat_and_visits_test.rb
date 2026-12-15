@@ -52,6 +52,70 @@ class Spree::Api::V1::Storefront::ChatAndVisitsTest < ActionDispatch::Integratio
                  [session.current_url, session.utm_source, session.country, session.device, session.ip]
   end
 
+  test 'the old payload still works and is a web session' do
+    body = api(:post, '/visits', { url: '/p/mug', title: 'Mug' })
+
+    assert_response :success
+    assert_equal %w[session_id surface visitor_token], body.keys.sort
+    assert_equal 'web', body['surface']
+    session = Contact.find_by!(visitor_token: @token).visitor_sessions.first
+    assert_equal ['web', nil, nil, nil], [session.surface, session.platform, session.app_version, session.user_id]
+  end
+
+  test 'a visit takes surface, platform and app_version; an unknown surface is web' do
+    body = api(:post, '/visits', { url: 'app:///Home', surface: 'app', platform: 'ios', app_version: '2.3.1' })
+    assert_equal 'app', body['surface']
+    session = Contact.find_by!(visitor_token: @token).visitor_sessions.first
+    assert_equal ['app', 'ios', '2.3.1'], [session.surface, session.platform, session.app_version]
+
+    assert_equal 'web', api(:post, '/visits', { url: '/', surface: 'kiosk' })['surface']
+    assert_equal 2, Contact.find_by!(visitor_token: @token).visitor_sessions.count
+    assert_equal 'web', api(:post, '/visits', { url: '/', surface: { a: 1 } })['surface']
+  end
+
+  test 'a signed-in visit records the user on the session' do
+    user = create(:user)
+    user.generate_spree_api_key!
+
+    api(:post, '/visits', { url: '/', surface: 'site' }, headers: { 'X-Spree-Token' => user.spree_api_key })
+
+    assert_equal user.id, Contact.find_by!(visitor_token: @token).visitor_sessions.first.user_id
+  end
+
+  test 'X-Experiments-Anon-Id stands in when X-Visitor-Token is absent' do
+    anon = Contact.generate_visitor_token
+    body = api(:post, '/visits', { url: '/' }, token: nil, headers: { 'X-Experiments-Anon-Id' => anon })
+
+    assert_response :success
+    assert_equal anon, body['visitor_token']
+    assert Contact.exists?(visitor_token: anon)
+
+    api(:get, '/chat', token: nil, headers: { 'X-Experiments-Anon-Id' => anon })
+    assert_response :success
+    assert_equal anon, json['visitor_token']
+  end
+
+  test 'X-Visitor-Token wins over X-Experiments-Anon-Id' do
+    other = Contact.generate_visitor_token
+    body = api(:post, '/visits', { url: '/' }, headers: { 'X-Experiments-Anon-Id' => other })
+
+    assert_equal @token, body['visitor_token']
+    refute Contact.exists?(visitor_token: other)
+  end
+
+  test 'a malformed X-Experiments-Anon-Id is treated as absent, not refused' do
+    ['short', 'a' * 65, 'bad token!!bad token!!', 'a' * 19].each do |odd|
+      body = api(:post, '/visits', { url: '/' }, token: nil, headers: { 'X-Experiments-Anon-Id' => odd })
+      assert_response :success
+      assert_not_equal odd, body['visitor_token']
+      assert Contact.valid_visitor_token?(body['visitor_token'])
+    end
+    assert_equal 0, Contact.where(visitor_token: ['short', 'a' * 19, 'a' * 65]).count
+
+    api(:post, '/visits', { url: '/' }, token: 'bad token', headers: { 'X-Experiments-Anon-Id' => Contact.generate_visitor_token })
+    assert_response :unauthorized
+  end
+
   test 'a visit without a token issues one; a malformed one is refused' do
     body = api(:post, '/visits', { url: '/' }, token: nil)
     assert_response :success

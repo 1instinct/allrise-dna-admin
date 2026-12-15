@@ -1,0 +1,21 @@
+<%# Overrides Spree's mailer layout so order, shipment and account emails use the same frame as
+    the review emails (shared/_email_frame): background, logo badge, card and copyright footer.
+    Spree's own stylesheet still loads, for the classes its email templates use. %>
+<% content_for :email_head do %>
+  <%= render partial: 'spree/shared/base_mailer_stylesheets' %>
+  <style type="text/css">
+    /* Spree's stylesheet sets its own page background and card; the frame provides those. */
+    body, .email-wrapper, .email-body, .email-content { background-color: transparent !important; }
+    .content-cell { padding: 0 !important; }
+    .content-cell a { color: <%= email_theme[:link] %>; }
+    body, td, th, p, h1, h2, h3 { font-family: <%= email_theme[:body_font] %>; }
+    /* Spree's stylesheet colors text dark gray by class; the theme's text color wins so it reads on
+       any card color. */
+    .content-cell, .content-cell h1, .content-cell h2, .content-cell h3, .content-cell p,
+    .content-cell td, .content-cell th, .content-cell span, .content-cell strong { color: <%= email_theme[:text] %> !important; }
+  </style>
+<% end %>
+<% content_for :email_body do %>
+  <div class="f-fallback content-cell"><%= yield %></div>
+<% end %>
+<%= render 'shared/email_frame' %>
